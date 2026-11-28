@@ -140,7 +140,8 @@ object CommunityGateOverrides {
      * broadcast, not a conversation.
      */
     private val liveVideoRepliesUngatedIn = setOf(
-        "L9cfRdqpDMWA9tq12YBh3IkhnGh1"   // Stitch Social — the official community
+        "L9cfRdqpDMWA9tq12YBh3IkhnGh1",   // Stitch Social — the official community
+        "4ifwg1CxDGbZ9amfPOvl0lMR6982",   // Fortune5k (James) — 2026-11-21
     )
 
     fun liveVideoRepliesUngated(communityID: String): Boolean =

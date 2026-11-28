@@ -82,6 +82,18 @@ class LiveStreamService private constructor() {
     private val _hypeAlert = MutableStateFlow<HypeAlertMirror?>(null)
     val hypeAlert: StateFlow<HypeAlertMirror?> = _hypeAlert.asStateFlow()
 
+    /**
+     * Gifts on this stream — Top Gifters, glowing names, the pinned Legend,
+     * the last gift. Written by the server (gifts_send); see LiveGifts.kt.
+     */
+    private val _giftRoom = MutableStateFlow(LiveGiftRoomState())
+    val giftRoom: StateFlow<LiveGiftRoomState> = _giftRoom.asStateFlow()
+
+    /** Count a just-sent gift into the room total before the listener catches up. */
+    fun bumpCoinTotal(coins: Int) {
+        _collectiveCoinsTotal.value = _collectiveCoinsTotal.value + coins
+    }
+
     // ── Private ─────────────────────────────────────────────────────────────
 
     private var streamListener: ListenerRegistration? = null
@@ -160,6 +172,7 @@ class LiveStreamService private constructor() {
 
     fun listenToStream(creatorID: String, streamID: String) {
         removeStreamListener()
+        _giftRoom.value = LiveGiftRoomState()
 
         // Local 1Hz ticker — derives [elapsedSeconds] from the stream's
         // `startedAt` so both creator and viewer see the same clock without
@@ -193,6 +206,10 @@ class LiveStreamService private constructor() {
                 // path that works across platforms. See [HypeAlertMirror].
                 _hypeAlert.value = HypeAlertMirror.fromDoc(raw)
 
+                // Gift room — StateFlow skips equal values, so an unrelated
+                // field change doesn't re-trigger the gift overlays.
+                _giftRoom.value = LiveGiftRoomState.fromDoc(raw)
+
                 // Viewer-side prefetch — pull the broadcasting clip onto disk
                 // so any future recreate of the ExoPlayer serves locally.
                 parsed?.let { StreamClipCache.prefetch(it.videoURL) }
@@ -202,6 +219,7 @@ class LiveStreamService private constructor() {
     fun removeStreamListener() {
         streamListener?.remove()
         streamListener = null
+        _giftRoom.value = LiveGiftRoomState()
         stopTicker()
     }
 

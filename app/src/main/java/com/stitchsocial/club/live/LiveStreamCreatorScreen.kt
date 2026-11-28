@@ -114,8 +114,14 @@ fun LiveStreamCreatorScreen(
     // From the STREAM DOC, not coinService — that one is set locally when YOU
     // send a hype, so the creator (who never sends) saw nothing at all.
     val lastHypeAlert by streamService.hypeAlert.collectAsState()
+    val giftRoom by streamService.giftRoom.collectAsState()
+    /** The latest Moment-or-bigger gift, for the one-tap thank-you. */
+    var thankTarget by remember { mutableStateOf<LiveGiftEvent?>(null) }
 
     var isStarting by remember { mutableStateOf(true) }
+    val topHide = rememberTopAutoHide()
+    KeepScreenOn()
+    LaunchedEffect(isStarting) { if (!isStarting) topHide.show() }
     var startError by remember { mutableStateOf<String?>(null) }
     var showingEndConfirm by remember { mutableStateOf(false) }
     var chatDraft by remember { mutableStateOf("") }
@@ -166,6 +172,7 @@ fun LiveStreamCreatorScreen(
         chatService.listen(communityID = creatorID, streamID = stream.id)
         queueService.listenToQueue(communityID = creatorID, streamID = stream.id)
         coinService.listenForHypes(communityID = creatorID, streamID = stream.id)
+        launch { SupporterService.shared.loadLevels(creatorID = creatorID) }
         isStarting = false
     }
 
@@ -203,6 +210,15 @@ fun LiveStreamCreatorScreen(
                 StreamClipCache.purge()
             }
         }
+    }
+
+    // Thank-you chip for 20 s after a Moment or bigger.
+    LaunchedEffect(giftRoom.lastGift?.id) {
+        val gift = giftRoom.lastGift ?: return@LaunchedEffect
+        if (gift.tier.rank < LiveGiftTier.MOMENTS.rank) return@LaunchedEffect
+        thankTarget = gift
+        delay(20_000)
+        if (thankTarget?.id == gift.id) thankTarget = null
     }
 
     val chatListState = rememberLazyListState()
@@ -271,15 +287,52 @@ fun LiveStreamCreatorScreen(
             }
         }
 
+        TopAutoHideTapLayer(topHide)
+
         // Overlays
         Column(modifier = Modifier.fillMaxSize().statusBarsPaddingFallback()) {
-            CreatorTopOverlay(
-                elapsedSeconds = elapsedSeconds,
-                viewerCount = viewerCount,
-                tier = tier,
-            )
+            // Fades 5 s after the last tap; tap the video to bring it back.
+            TopAutoHideBox(topHide) {
+                CreatorTopOverlay(
+                    elapsedSeconds = elapsedSeconds,
+                    viewerCount = viewerCount,
+                    tier = tier,
+                    isHot = giftRoom.isHot,
+                )
+
+                // Gift status: the pinned Legend, then this stream's Top Gifters.
+                GiftStatusHeader(
+                    room = giftRoom,
+                    modifier = Modifier.padding(horizontal = 12.dp).padding(top = 2.dp),
+                )
+            }
 
             Spacer(Modifier.weight(1f))
+
+            // One-tap thank-you after a Moment or bigger.
+            thankTarget?.let { target ->
+                HostThankChip(
+                    gift = target,
+                    onThank = {
+                        val streamID = activeStream?.id ?: return@HostThankChip
+                        thankTarget = null
+                        scope.launch {
+                            chatService.send(
+                                communityID = creatorID,
+                                streamID = streamID,
+                                authorID = creatorID,
+                                authorUsername = creatorUsername,
+                                authorDisplayName = creatorDisplayName,
+                                authorLevel = 0,
+                                isCreator = true,
+                                body = "Thank you @${target.senderUsername} for the ${target.name}!",
+                                messageType = "thanks",
+                            )
+                        }
+                    },
+                    modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
+                )
+            }
 
             // Chat list (bottom-left)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -295,7 +348,7 @@ fun LiveStreamCreatorScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         items(messages.takeLast(8), key = { it.id }) { msg ->
-                            CreatorChatRow(msg)
+                            LiveChatRow(msg, giftRoom, creatorID)
                         }
                     }
                 }
@@ -417,10 +470,17 @@ fun LiveStreamCreatorScreen(
 
         // Hype storm alerts — same overlay viewers see, slides in when ANY
         // viewer sends a hype.
+        // Pops and up play full-size in GiftAlertOverlay; the toast is for
+        // boosts and Taps, so the host still hears about every coin.
         HypeStormAlert(
-            event = lastHypeAlert,
+            event = lastHypeAlert?.takeIf { alert ->
+                val giftTier = LiveGift.find(alert.hypeTypeRaw)?.tier
+                giftTier == null || giftTier == LiveGiftTier.BOOSTS || giftTier == LiveGiftTier.TAPS
+            },
             modifier = Modifier.fillMaxSize(),
         )
+        // Gifts at their tier's size (Pops, Moments, Takeovers, Legends).
+        GiftAlertOverlay(room = giftRoom, modifier = Modifier.fillMaxSize())
 
         // End confirm
         if (showingEndConfirm) {
@@ -448,6 +508,7 @@ private fun CreatorTopOverlay(
     elapsedSeconds: Int,
     viewerCount: Int,
     tier: StreamDurationTier,
+    isHot: Boolean = false,
 ) {
     Row(
         modifier = Modifier
@@ -480,6 +541,8 @@ private fun CreatorTopOverlay(
             )
         }
 
+        if (isHot) HotPill(modifier = Modifier.padding(start = 6.dp))
+
         Spacer(Modifier.weight(1f))
 
         Row(
@@ -500,36 +563,6 @@ private fun CreatorTopOverlay(
             )
             Text("· ${tier.emoji}", color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp)
         }
-    }
-}
-
-@Composable
-private fun CreatorChatRow(msg: StreamChatMessage) {
-    // Creator rows get a crown + cyan-heavy treatment to stand out — matches
-    // iOS creatorChatRow styling.
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.Black.copy(alpha = 0.5f))
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (msg.isCreator) {
-            Text("👑", fontSize = 9.sp)
-        }
-        Text(
-            text = "@${msg.authorUsername}",
-            fontSize = 11.sp,
-            fontWeight = if (msg.isCreator) FontWeight.Black else FontWeight.Bold,
-            color = if (msg.isCreator) Color.Cyan else Color.White,
-        )
-        Text(
-            text = msg.body,
-            fontSize = 11.sp,
-            color = Color.White.copy(alpha = 0.85f),
-            maxLines = 2,
-        )
     }
 }
 

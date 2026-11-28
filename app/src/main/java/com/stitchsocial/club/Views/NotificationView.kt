@@ -878,8 +878,11 @@ private fun NotificationRow(
             val profileImageUrl = profileImages[userId]
                 ?: (notification.actionData["profileImageURL"] as? String)?.takeIf { it.isNotEmpty() }
 
+            val payoutIcon = PayoutIcon.forNotification(notification.rawType)
+            // Stitch itself sends payout notices; there is no sender to show.
+            if (payoutIcon != null) PayoutIconView(payoutIcon, size = 38.dp)
             // Avatar with the type badge on its corner.
-            Box(
+            else Box(
                 modifier = Modifier
                     .size(38.dp)
                     .clickable { if (userId.isNotEmpty()) onProfileTap(userId) }

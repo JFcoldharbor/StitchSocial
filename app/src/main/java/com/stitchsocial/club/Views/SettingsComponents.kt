@@ -118,6 +118,8 @@ fun SettingsRow(
     badgeCount: Int = 0,
     showChevron: Boolean = true,
     titleColor: Color? = null,
+    /** Custom leading art (e.g. a [PayoutIconView]); replaces the [icon] tile. */
+    leading: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
@@ -129,7 +131,7 @@ fun SettingsRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        if (icon != null) SettingsIconTile(icon, iconTint)
+        if (leading != null) leading() else if (icon != null) SettingsIconTile(icon, iconTint)
 
         Column(modifier = Modifier.weight(1f)) {
             Text(

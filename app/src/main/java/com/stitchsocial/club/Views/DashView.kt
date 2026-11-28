@@ -189,6 +189,29 @@ fun DashView(
     val nextEvent: StitchEventEntity? = liveEvents.firstOrNull()
         ?: upcomingEvents.minByOrNull { it.doorsAt }
 
+    // Who is live RIGHT NOW, from a listener — null until it first answers.
+    // `communities` is a one-time load, so its live flags froze at whatever
+    // they were when Dash opened. A creator who restarted (Aria starts a new
+    // stream each time) or went live afterwards never appeared in LIVE NOW,
+    // so a viewer who left the stream came back to Dash with no way in.
+    var liveIDs by remember { mutableStateOf<Set<String>?>(null) }
+    DisposableEffect(Unit) {
+        val reg = com.google.firebase.firestore.FirebaseFirestore.getInstance("stitchfin")
+            .collection("communities")
+            .whereEqualTo("isCreatorLive", true)
+            .limit(200)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) liveIDs = snap.documents.map { it.id }.toSet()
+            }
+        onDispose { reg.remove() }
+    }
+    LaunchedEffect(liveIDs) {
+        val ids = liveIDs ?: return@LaunchedEffect
+        if (communities.any { it.isCreatorLive != (it.id in ids) }) {
+            communities = communities.map { it.copy(isCreatorLive = it.id in ids) }
+        }
+    }
+
     val liveCommunities = communities.filter { it.isCreatorLive }
 
     LaunchedEffect(userID) {
@@ -197,7 +220,11 @@ fun DashView(
 
         runCatching { CommunityService.shared.fetchMyCommunities(userID) }
             .getOrNull()
-            ?.let { list -> communities = list.sortedByDescending { it.lastActivityAt } }
+            ?.let { list ->
+                val ids = liveIDs
+                communities = list.sortedByDescending { it.lastActivityAt }
+                    .map { if (ids == null) it else it.copy(isCreatorLive = it.id in ids) }
+            }
 
         // Only when there's nothing of your own to show. fetchAllCommunities is
         // already ordered by memberCount and cached, so the busiest rooms come

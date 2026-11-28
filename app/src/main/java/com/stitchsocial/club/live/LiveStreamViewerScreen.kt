@@ -56,6 +56,7 @@ fun LiveStreamViewerScreen(
     userLevel: Int,
     userUsername: String,
     userDisplayName: String,
+    userTier: com.stitchsocial.club.foundation.UserTier = com.stitchsocial.club.foundation.UserTier.ROOKIE,
     onDismiss: () -> Unit,
 ) {
     com.stitchsocial.club.landing.HoldsMusic()
@@ -65,6 +66,8 @@ fun LiveStreamViewerScreen(
     val chatService = remember { StreamChatService.getInstance() }
     val agoraService = remember { AgoraStreamService.getInstance() }
     val coinService = remember { StreamCoinService.getInstance() }
+    // Same flames as the video feed (ContextualVideoOverlay).
+    val iconManager = remember { com.stitchsocial.club.viewmodels.FloatingIconManager() }
 
     val isStreaming by streamService.isStreaming.collectAsState()
     val viewerCount by streamService.viewerCount.collectAsState()
@@ -75,6 +78,9 @@ fun LiveStreamViewerScreen(
     val remoteUid by agoraService.remoteUid.collectAsState()
     // From the STREAM DOC, so every viewer sees every hype — not just their own.
     val lastHypeAlert by streamService.hypeAlert.collectAsState()
+    // Gifts on this stream (server-written): Top Gifters, glow, Legend, last gift.
+    val giftRoom by streamService.giftRoom.collectAsState()
+    val mySupporterLevel by LiveGiftService.shared.mySupporterLevel.collectAsState()
 
     // SurfaceView lives outside Compose because Agora paints onto it. We
     // remember it once per channel so re-composition doesn't recreate the
@@ -86,11 +92,11 @@ fun LiveStreamViewerScreen(
 
     var chatDraft by remember { mutableStateOf("") }
     var showingRecordSheet by remember { mutableStateOf(false) }
-    var showingHypePicker by remember { mutableStateOf(false) }
+    var showingGiftTray by remember { mutableStateOf(false) }
+    var showingWallet by remember { mutableStateOf(false) }
     // Free hype rapid-tap state — mirrors iOS pattern. Local display count
     // pulses + a flushable buffer that batches atomic increments to the
     // stream doc every 5s instead of writing per tap.
-    var freeHypeCount by remember { mutableStateOf(0) }
     var pendingHypeTaps by remember { mutableStateOf(0) }
     var hypeFlushScheduled by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -130,6 +136,11 @@ fun LiveStreamViewerScreen(
             streamService.listenToStream(creatorID = communityID, streamID = streamID)
             chatService.listen(communityID = communityID, streamID = streamID)
             coinService.listenForHypes(communityID = communityID, streamID = streamID)
+            // Supporter badges: mine (stamped on my chat lines) and everyone's.
+            scope.launch {
+                LiveGiftService.shared.loadMyLevel(userID = userID, creatorID = communityID)
+                SupporterService.shared.loadLevels(creatorID = communityID)
+            }
             agoraService.initEngine(context)
             agoraService.joinAsViewer(channelName = streamID)
 
@@ -157,6 +168,28 @@ fun LiveStreamViewerScreen(
             android.util.Log.e("LiveViewer", "mount failed: ${err.localizedMessage}", err)
             preflightFailed = true
         }
+    }
+
+    // A Legend gives everyone watching +100 XP, once — only if they were in
+    // the room when it landed.
+    LaunchedEffect(giftRoom.legendBonusID) {
+        LiveGiftService.shared.claimLegendBonus(
+            context = context,
+            bonusID = giftRoom.legendBonusID,
+            legend = giftRoom.pinnedLegend,
+            userID = userID,
+            creatorID = communityID,
+        )
+    }
+
+    // Room goal bonus (server goal_5000): everyone watching gets its XP once.
+    LaunchedEffect(giftRoom.roomBonus?.id) {
+        LiveGiftService.shared.claimRoomBonus(
+            context = context,
+            bonus = giftRoom.roomBonus,
+            userID = userID,
+            creatorID = communityID,
+        )
     }
 
     // Auto-dismiss when preflight fails so we don't strand the user on a
@@ -217,6 +250,8 @@ fun LiveStreamViewerScreen(
 
     // Auto-scroll chat to bottom when new messages arrive.
     val chatListState = rememberLazyListState()
+    val topHide = rememberTopAutoHide()
+    KeepScreenOn()
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             chatListState.animateScrollToItem(messages.size - 1)
@@ -279,15 +314,27 @@ fun LiveStreamViewerScreen(
             }
         }
 
+        TopAutoHideTapLayer(topHide)
+
         // All overlays float on top.
         Column(modifier = Modifier.fillMaxSize().statusBarsPaddingFallback()) {
 
             // Top: LIVE + timer (left) | viewer count (right). Close moved
             // to the right-side cluster to match iOS.
-            TopOverlay(
-                elapsedSeconds = elapsedSeconds,
-                viewerCount = viewerCount,
-            )
+            // Fades 5 s after the last tap; tap the video to bring it back.
+            TopAutoHideBox(topHide) {
+                TopOverlay(
+                    elapsedSeconds = elapsedSeconds,
+                    viewerCount = viewerCount,
+                    isHot = giftRoom.isHot,
+                )
+
+                // Gift status: the Legend pinned for the stream, then Top Gifters.
+                GiftStatusHeader(
+                    room = giftRoom,
+                    modifier = Modifier.padding(horizontal = 12.dp).padding(top = 2.dp),
+                )
+            }
 
             Spacer(Modifier.weight(1f))
 
@@ -308,7 +355,7 @@ fun LiveStreamViewerScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         items(messages.takeLast(8), key = { it.id }) { msg ->
-                            ChatRow(msg)
+                            LiveChatRow(msg, giftRoom, communityID)
                         }
                     }
                 }
@@ -316,10 +363,13 @@ fun LiveStreamViewerScreen(
                 Spacer(Modifier.weight(0.1f))
 
                 ViewerRightSideButtons(
-                    freeHypeCount = freeHypeCount,
+                    iconManager = iconManager,
+                    userTier = userTier,
                     canSubmitVideo = canSubmitVideo,
+                    // Hype, gifts and replies go TO the host — on the host's
+                    // own phone they'd be gifting themselves.
+                    isHost = userID == communityID,
                     onFreeHype = {
-                        freeHypeCount += 1
                         pendingHypeTaps += 1
                         if (!hypeFlushScheduled) {
                             hypeFlushScheduled = true
@@ -354,7 +404,7 @@ fun LiveStreamViewerScreen(
                             }
                         }
                     },
-                    onOpenGifts = { showingHypePicker = true },
+                    onOpenGifts = { showingGiftTray = true },
                     onOpenReply = { if (com.stitchsocial.club.services.AccountStanding.guardPosting()) showingRecordSheet = true },
                     onClose = onDismiss,
                     modifier = Modifier.padding(end = 12.dp, bottom = 8.dp),
@@ -379,6 +429,7 @@ fun LiveStreamViewerScreen(
                             authorLevel = userLevel,
                             isCreator = false,
                             body = body,
+                            supporterLevel = mySupporterLevel?.raw,
                         )
                     }
                 },
@@ -388,10 +439,14 @@ fun LiveStreamViewerScreen(
         // Hype storm alert — slides in when ANY viewer sends a hype.
         // Suppressed while recording, along with the PiP below.
         if (!showingRecordSheet) {
+            // Only the original boosts use the hype-storm alert. New gifts set
+            // the same fields (for older builds) but play in GiftAlertOverlay.
             HypeStormAlert(
-                event = lastHypeAlert,
+                event = lastHypeAlert?.takeIf { it.hypeType != null },
                 modifier = Modifier.fillMaxSize(),
             )
+            // Gifts: Pops slide in, Moments play centre, Takeovers/Legends fill the screen.
+            GiftAlertOverlay(room = giftRoom, modifier = Modifier.fillMaxSize())
         }
 
         // PiP overlay — appears when the creator broadcasts a queued clip.
@@ -415,16 +470,25 @@ fun LiveStreamViewerScreen(
             }
         }
 
-        // Hype picker sheet — bottom-anchored grid of hype types.
-        if (showingHypePicker) {
-            HypePickerSheet(
-                streamID = streamID,
+        // Gift tray — tiers, 4-col grid, balance chip; Send stays open for combos.
+        if (showingGiftTray) {
+            GiftTraySheet(
+                userID = userID,
                 communityID = communityID,
-                senderID = userID,
-                senderUsername = userUsername,
-                senderLevel = userLevel,
-                onDismiss = { showingHypePicker = false },
+                streamID = streamID,
+                onDismiss = { showingGiftTray = false },
+                onOpenWallet = { showingWallet = true },
             )
+        }
+        if (showingWallet) {
+            androidx.activity.compose.BackHandler { showingWallet = false }
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                com.stitchsocial.club.views.WalletView(
+                    userID = userID,
+                    userTier = userTier,
+                    onDismiss = { showingWallet = false },
+                )
+            }
         }
 
         // Video comment record sheet — fullscreen overlay when the viewer taps
@@ -441,6 +505,12 @@ fun LiveStreamViewerScreen(
                 onDismiss = { showingRecordSheet = false },
             )
         }
+    
+        // Hype flames — the feed's renderer, on top, touch-transparent.
+        com.stitchsocial.club.views.FloatingIconRenderer(
+            iconManager = iconManager,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 
@@ -452,6 +522,7 @@ fun LiveStreamViewerScreen(
 private fun TopOverlay(
     elapsedSeconds: Int,
     viewerCount: Int,
+    isHot: Boolean = false,
 ) {
     Row(
         modifier = Modifier
@@ -496,6 +567,8 @@ private fun TopOverlay(
             )
         }
 
+        if (isHot) HotPill(modifier = Modifier.padding(start = 6.dp))
+
         Spacer(Modifier.weight(1f))
 
         // Stats — viewer count. Close moved to right-side button cluster.
@@ -521,43 +594,6 @@ private fun TopOverlay(
                 fontWeight = FontWeight.Black,
             )
         }
-    }
-}
-
-@Composable
-private fun ChatRow(msg: StreamChatMessage) {
-    // Paid gifts and hype bursts are announcements, not conversation — they get
-    // their own colour so they read at a glance in a moving chat. Matches iOS.
-    if (msg.isGift || msg.isFreeHype) {
-        val tint = if (msg.isGift) Color(0xFFFFC107) else Color(0xFFFF8A3D)
-        Text(
-            text = msg.body,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = tint,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(tint.copy(alpha = 0.15f))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-        )
-        return
-    }
-
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (msg.isCreator) {
-            Text("👑", fontSize = 9.sp)
-        }
-        Text(
-            text = "@${msg.authorUsername}",
-            fontSize = 11.sp,
-            fontWeight = if (msg.isCreator) FontWeight.Black else FontWeight.Bold,
-            color = if (msg.isCreator) Color.Cyan else Color.White,
-        )
-        Text(
-            text = msg.body,
-            fontSize = 11.sp,
-            color = Color.White.copy(alpha = 0.85f),
-        )
     }
 }
 

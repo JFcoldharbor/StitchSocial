@@ -77,12 +77,13 @@ class StreamChatService private constructor() {
         isCreator: Boolean,
         body: String,
         messageType: String = "chat",
+        supporterLevel: String? = null,
     ) {
         val trimmed = body.trim()
         if (trimmed.isEmpty()) return
 
         val id = UUID.randomUUID().toString()
-        val payload = mapOf(
+        val payload = mutableMapOf<String, Any>(
             "id" to id,
             // streamID + communityID match iOS StreamChatMessage's required
             // fields — without them, iOS Codable decode of the message fails
@@ -98,6 +99,7 @@ class StreamChatService private constructor() {
             "messageType" to messageType,
             "createdAt" to Timestamp.now(),
         )
+        supporterLevel?.let { payload["supporterLevel"] = it }
         Log.d(TAG, "💬 sending '$trimmed' from @$authorUsername to $streamID")
         runCatching {
             db.collection("communities/$communityID/streams/$streamID/chat")

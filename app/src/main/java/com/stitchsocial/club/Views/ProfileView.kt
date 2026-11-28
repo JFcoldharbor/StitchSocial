@@ -693,6 +693,14 @@ fun ProfileView(
                         )
                     }
 
+                    // Legend badges and "Supporter of" (live gifts + tips). Empty → nothing shown.
+                    item {
+                        com.stitchsocial.club.community.ProfileGiftStatusSection(
+                            userID = currentUser!!.id,
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp),
+                        )
+                    }
+
                     // Stitch Landings: My perks, and a business owner's Landing tab.
                     if (isOwnProfile) {
                         item {

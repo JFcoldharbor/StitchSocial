@@ -187,13 +187,24 @@ data class StreamChatMessage(
     val authorLevel: Int,
     val isCreator: Boolean,
     val body: String,
-    /** "chat" / "text" / "system" / "freeHype" / "gift" — matches iOS. */
+    /** "chat" / "text" / "system" / "freeHype" / "gift" / "thanks" — matches iOS. */
     val messageType: String,
     val createdAt: Timestamp?,
+    /**
+     * The author's supporter level with this creator — server-set on gift
+     * lines, stamped by the author's app on their chat lines.
+     */
+    val supporterLevel: String? = null,
+    /** Gift lines (server-written): which gift, and the run's ×N. */
+    val giftID: String? = null,
+    val combo: Int = 1,
 ) {
     val isSystem: Boolean get() = messageType == "system"
     val isGift: Boolean get() = messageType == "gift"
     val isFreeHype: Boolean get() = messageType == "freeHype"
+    val isThanks: Boolean get() = messageType == "thanks"
+    val supporter: SupporterLevel? get() = SupporterLevel.fromRaw(supporterLevel)
+    val liveGift: LiveGift? get() = LiveGift.find(giftID)
 
     companion object {
         fun fromDoc(id: String, data: Map<String, Any?>): StreamChatMessage? {
@@ -209,6 +220,9 @@ data class StreamChatMessage(
                 body = body,
                 messageType = data["messageType"] as? String ?: "chat",
                 createdAt = data["createdAt"] as? Timestamp,
+                supporterLevel = data["supporterLevel"] as? String,
+                giftID = data["giftID"] as? String,
+                combo = (data["combo"] as? Number)?.toInt() ?: 1,
             )
         }
     }

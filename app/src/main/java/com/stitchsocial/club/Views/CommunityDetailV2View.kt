@@ -202,6 +202,7 @@ fun CommunityDetailV2View(
     var showingGoLive by remember { mutableStateOf(false) }
     var showingLiveStream by remember { mutableStateOf(false) }
     var showingLeaderboard by remember { mutableStateOf(false) }
+    var showingSupporters by remember { mutableStateOf(false) }
     var showingBadges by remember { mutableStateOf(false) }
     var showingSettings by remember { mutableStateOf(false) }
     var openCollection by remember { mutableStateOf<VideoCollection?>(null) }
@@ -214,6 +215,25 @@ fun CommunityDetailV2View(
     var liveViewerCount by remember { mutableStateOf<Int?>(null) }
 
     val isCreator = userID == communityID
+
+    // Community is a full page, so the system back gesture steps back one
+    // layer at a time: whatever is open over the page first, then the page.
+    // Live and go-live own their exits (they must end or leave the stream
+    // properly), so back does nothing while they're up. Overlays that register
+    // their own BackHandler later in composition take precedence over this one.
+    androidx.activity.compose.BackHandler {
+        when {
+            showingLiveStream || showingGoLive -> Unit
+            selectedPost != null -> selectedPost = null
+            openCollection != null -> openCollection = null
+            showingComposer -> showingComposer = false
+            showingSettings -> showingSettings = false
+            showingLeaderboard -> showingLeaderboard = false
+            showingSupporters -> showingSupporters = false
+            showingBadges -> showingBadges = false
+            else -> onDismiss()
+        }
+    }
 
     // Recorder result for a new thread here (postID == null). Stitches to a
     // specific post are collected by CommunityPostDetailView instead.
@@ -485,6 +505,7 @@ fun CommunityDetailV2View(
                     onOpenWatching = openWatching,
                     onShowBadges = { showingBadges = true },
                     onShowLeaderboard = { showingLeaderboard = true },
+                    onShowSupporters = { showingSupporters = true },
                     onOpenPost = { selectedPost = it },
                     onHype = { vm.hype(it) },
                     onStitch = { post -> onRecordClip(communityID, post.id) },
@@ -510,10 +531,23 @@ fun CommunityDetailV2View(
 
         // Fullscreen overlays
         if (showingLeaderboard) {
-            MemberLeaderboardViewV2(
-                topMembers = state.topMembers,
-                initialSort = LeaderboardSortV2.LEVEL,
+            CommunityLeaderboardView(
+                communityID = communityID,
+                creatorName = creatorName,
+                memberCount = memberCount,
+                userID = userID,
+                initialTab = LeaderboardTab.LEVEL,
                 onDismiss = { showingLeaderboard = false },
+            )
+        }
+        if (showingSupporters) {
+            CommunityLeaderboardView(
+                communityID = communityID,
+                creatorName = creatorName,
+                memberCount = memberCount,
+                userID = userID,
+                initialTab = LeaderboardTab.SUPPORTERS,
+                onDismiss = { showingSupporters = false },
             )
         }
         if (showingBadges) {
@@ -571,6 +605,8 @@ fun CommunityDetailV2View(
                 userUsername = viewerUsername ?: membership?.username ?: "user",
                 userDisplayName = viewerDisplayName
                     ?: membership?.displayName ?: membership?.username ?: "User",
+                // Picks the feed's tier-flavoured hype flames.
+                userTier = viewerTier ?: UserTier.ROOKIE,
                 onDismiss = { showingLiveStream = false },
             )
         }
@@ -669,6 +705,7 @@ private fun CommunityHomeColumn(
     onOpenWatching: (InterestWatching) -> Unit,
     onShowBadges: () -> Unit,
     onShowLeaderboard: () -> Unit,
+    onShowSupporters: () -> Unit = {},
     onOpenPost: (CommunityPost) -> Unit,
     onHype: (CommunityPost) -> Unit,
     onStitch: (CommunityPost) -> Unit,
@@ -738,6 +775,14 @@ private fun CommunityHomeColumn(
                     onLeaderboard = onShowLeaderboard,
                 )
             }
+        }
+
+        // Hall of Fame (Legends) + Top Supporters. Empty → nothing shown.
+        item(key = "supporters") {
+            com.stitchsocial.club.community.CommunitySupportersSection(
+                creatorID = communityID,
+                onOpenSupporters = onShowSupporters,
+            )
         }
 
         if (highlights.isNotEmpty()) {
@@ -1549,6 +1594,11 @@ private fun PostCard(
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (!post.isCreatorPost) {
+                        com.stitchsocial.club.community.CommunitySupporterBadge(
+                            userID = post.authorID, creatorID = post.communityID,
+                        )
+                    }
                     if (post.isCreatorPost) {
                         Text("HOST", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = B.magenta)
                     }

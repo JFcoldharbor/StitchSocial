@@ -179,6 +179,11 @@ class StreamCoinService private constructor() {
         hypesListener = null
     }
 
+    /** A boost gift sent through gifts_send still applies its local XP multiplier. */
+    fun applyMultiplier(hypeType: StreamHypeType) {
+        _activeMultiplier.value = _activeMultiplier.value.applied(hypeType)
+    }
+
     fun clearLastAlert() {
         _lastHypeAlert.value = null
     }

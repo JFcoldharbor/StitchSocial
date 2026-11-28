@@ -360,7 +360,7 @@ class HypeCoinService private constructor() {
     )
 
     /** Reflect the server's post-move balance locally until the listener catches up. */
-    private fun applyBalanceAfter(userID: String, balanceAfter: Int) {
+    fun applyBalanceAfter(userID: String, balanceAfter: Int) {
         val current = _balance.value
         _balance.value = if (current != null && current.userID == userID)
             current.copy(availableCoins = balanceAfter)

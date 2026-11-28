@@ -55,6 +55,11 @@ class FloatingIconManager : ViewModel() {
         }
     }
 
+    /** Flame explosion for a live-stream hype combo (every 10th tap). */
+    fun spawnHypeExplosion(from: Offset, userTier: UserTier, count: Int = 6) {
+        spawnExplosion(from, FloatingIconType.HYPE, userTier, count)
+    }
+
     /**
      * Spawn cool snowflake ❄️
      * Founder = explosion, others = single snowflake

@@ -243,6 +243,10 @@ fun CommunityPostDetailView(
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.width(6.dp))
+                        com.stitchsocial.club.community.CommunitySupporterBadge(
+                            userID = post.authorID, creatorID = communityID,
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Text(shortAge(post.createdAt), color = PD.txt3, fontSize = 10.5.sp)
                     }
 
@@ -316,7 +320,7 @@ fun CommunityPostDetailView(
                 }
 
                 items(replies, key = { it.id }) { reply ->
-                    ReplyRow(reply)
+                    ReplyRow(reply, communityID)
                 }
 
                 item { Spacer(Modifier.height(16.dp)) }
@@ -443,7 +447,7 @@ fun CommunityPostDetailView(
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun ReplyRow(reply: CommunityReply) {
+private fun ReplyRow(reply: CommunityReply, communityID: String) {
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             MonogramTile(reply.authorDisplayName, size = 22)
@@ -453,6 +457,10 @@ private fun ReplyRow(reply: CommunityReply) {
                 color = PD.txt,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.width(6.dp))
+            com.stitchsocial.club.community.CommunitySupporterBadge(
+                userID = reply.authorID, creatorID = communityID,
             )
             Spacer(Modifier.width(6.dp))
             Text(shortAge(reply.createdAt), color = PD.txt3, fontSize = 10.sp)

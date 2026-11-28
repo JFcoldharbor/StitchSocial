@@ -265,6 +265,7 @@ fun EarningsPayoutsPage(
         SettingsGroupCard {
             SettingsRow(
                 title = "Payout method",
+                leading = { PayoutIconView(PayoutIcon.METHOD) },
                 subtitle = if (payoutsEnabled) "Connected" else "Connect a bank account to be paid",
                 badgeCount = if (payoutsEnabled) 0 else 1,
                 onClick = onPayoutMethod,
@@ -272,6 +273,7 @@ fun EarningsPayoutsPage(
             SettingsDivider(inset = Spacing.md)
             SettingsRow(
                 title = "Schedule",
+                leading = { PayoutIconView(PayoutIcon.SCHEDULED) },
                 subtitle = "Monthly, once you clear the minimum",
                 showChevron = false,
                 titleColor = AppTheme.colors.textSecondary,
@@ -279,6 +281,7 @@ fun EarningsPayoutsPage(
             SettingsDivider(inset = Spacing.md)
             SettingsRow(
                 title = "Tax information",
+                leading = { PayoutIconView(PayoutIcon.TAX) },
                 subtitle = "Handled by Stripe during payout setup",
                 showChevron = false,
                 titleColor = AppTheme.colors.textSecondary,
@@ -289,6 +292,7 @@ fun EarningsPayoutsPage(
         SettingsGroupCard {
             SettingsRow(
                 title = "Subscription tiers",
+                leading = { PayoutIconView(PayoutIcon.EARNINGS) },
                 subtitle = "What supporters pay, in coins",
                 onClick = onSubscriptionTiers,
             )
@@ -298,11 +302,12 @@ fun EarningsPayoutsPage(
         SettingsGroupCard {
             SettingsRow(
                 title = "Payout history",
+                leading = { PayoutIconView(PayoutIcon.HISTORY) },
                 subtitle = "What you've been paid and what's coming",
                 onClick = { showingHistory = true },
             )
             SettingsDivider(inset = Spacing.md)
-            SettingsRow(title = "Statements & receipts", subtitle = "Coming soon", showChevron = false, titleColor = AppTheme.colors.textSecondary)
+            SettingsRow(title = "Statements & receipts", leading = { PayoutIconView(PayoutIcon.TAX) }, subtitle = "Coming soon", showChevron = false, titleColor = AppTheme.colors.textSecondary)
         }
         Spacer(Modifier.height(40.dp))
     }

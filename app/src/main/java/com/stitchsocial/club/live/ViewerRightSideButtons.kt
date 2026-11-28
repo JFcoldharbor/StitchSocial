@@ -30,15 +30,18 @@ import androidx.compose.ui.unit.sp
  * TikTok / IG Live layout: hype, gifts, reply, close stacked top-down with
  * label captions underneath each icon.
  *
- * - **Hype** rapid-tap → callback fires every tap; UI shows pulsing count.
- * - **Gifts** → opens `HypePickerSheet`.
+ * - **Hype** → `LiveHypeButton`: flames per tap, charge ring, recharge lock.
+ * - **Gifts** → opens `GiftTraySheet` (LiveGiftViews.kt).
  * - **Reply** → opens `VideoCommentRecordSheet`. Disabled below Lv 5.
  * - **Close** → dismiss the viewer.
  */
 @Composable
 fun ViewerRightSideButtons(
-    freeHypeCount: Int,
+    iconManager: com.stitchsocial.club.viewmodels.FloatingIconManager,
+    userTier: com.stitchsocial.club.foundation.UserTier,
     canSubmitVideo: Boolean,
+    /** The host watching their own stream: no hype, gifts or reply. */
+    isHost: Boolean = false,
     onFreeHype: () -> Unit,
     onOpenGifts: () -> Unit,
     onOpenReply: () -> Unit,
@@ -50,26 +53,28 @@ fun ViewerRightSideButtons(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        FreeHypeButton(count = freeHypeCount, onTap = onFreeHype)
+        if (!isHost) {
+            LiveHypeButton(onHype = onFreeHype, iconManager = iconManager, userTier = userTier)
 
-        IconActionButton(
-            emoji = "🎁",
-            label = "Gifts",
-            gradient = Brush.linearGradient(
-                listOf(Color.Yellow.copy(alpha = 0.4f), Color(0xFFFF8C42).copy(alpha = 0.3f))
-            ),
-            onClick = onOpenGifts,
-        )
+            IconActionButton(
+                emoji = "🎁",
+                label = "Gifts",
+                gradient = Brush.linearGradient(
+                    listOf(Color.Yellow.copy(alpha = 0.4f), Color(0xFFFF8C42).copy(alpha = 0.3f))
+                ),
+                onClick = onOpenGifts,
+            )
 
-        IconActionButton(
-            icon = Icons.Default.VideoCall,
-            label = "Reply",
-            gradient = Brush.linearGradient(
-                listOf(Color(0xFFEC4899).copy(alpha = 0.5f), Color(0xFF9D5BFF).copy(alpha = 0.5f))
-            ),
-            enabled = canSubmitVideo,
-            onClick = onOpenReply,
-        )
+            IconActionButton(
+                icon = Icons.Default.VideoCall,
+                label = "Reply",
+                gradient = Brush.linearGradient(
+                    listOf(Color(0xFFEC4899).copy(alpha = 0.5f), Color(0xFF9D5BFF).copy(alpha = 0.5f))
+                ),
+                enabled = canSubmitVideo,
+                onClick = onOpenReply,
+            )
+        }
 
         // Smaller close button, white-tinted glass
         Box(
@@ -91,66 +96,10 @@ fun ViewerRightSideButtons(
 }
 
 @Composable
-private fun FreeHypeButton(count: Int, onTap: () -> Unit) {
-    // Pulse every 5th tap — same heuristic as iOS sendFreeHype.
-    val pulse = count > 0 && count % 5 == 0
-    val scale by animateFloatAsState(
-        targetValue = if (pulse) 1.15f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessHigh),
-        label = "hypePulse",
-    )
-
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .scale(scale)
-                    .clip(CircleShape)
-                    .background(Color.Red.copy(alpha = 0.4f))
-                    .clickable { onTap() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Default.LocalFireDepartment,
-                    contentDescription = "Hype",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-
-            if (count > 0) {
-                Box(
-                    modifier = Modifier
-                        .offset(x = 16.dp, y = (-16).dp)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFF8C42)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (count > 99) "99+" else count.toString(),
-                        color = Color.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Black,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Hype",
-            color = Color.White.copy(alpha = 0.6f),
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-@Composable
 private fun IconActionButton(
     icon: ImageVector? = null,
     emoji: String? = null,
+    painterRes: Int? = null,
     label: String,
     gradient: Brush,
     enabled: Boolean = true,
@@ -171,6 +120,12 @@ private fun IconActionButton(
                     contentDescription = label,
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
+                )
+            } else if (painterRes != null) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(painterRes),
+                    contentDescription = label,
+                    modifier = Modifier.size(30.dp),
                 )
             } else if (emoji != null) {
                 Text(emoji, fontSize = 22.sp)

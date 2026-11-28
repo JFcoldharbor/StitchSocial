@@ -205,8 +205,7 @@ fun SettingsRootView(
                     SettingsRow(
                         title = "Earnings & payouts",
                         badgeCount = tasks.count { it.destination == SettingsDestination.EARNINGS },
-                        icon = Icons.Default.AttachMoney,
-                        iconTint = SettingsTokens.tileEarnings,
+                        leading = { PayoutIconView(PayoutIcon.EARNINGS) },
                         onClick = onOpenEarnings,
                     )
                     SettingsDivider()

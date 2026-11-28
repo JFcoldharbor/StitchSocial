@@ -326,7 +326,7 @@ private fun PreviewPanel(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "Jumps ahead of regular clips. Costs 10 🪙",
+                    "Jumps ahead of regular clips. Costs 10 HypeCoins",
                     color = Color.White.copy(alpha = 0.5f),
                     fontSize = 10.sp,
                 )

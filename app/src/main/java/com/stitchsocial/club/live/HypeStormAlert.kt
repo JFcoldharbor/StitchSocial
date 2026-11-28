@@ -95,7 +95,7 @@ private fun HypeAlertCard(event: HypeAlertMirror) {
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "sent ${event.hypeType?.displayName ?: "Hype"}${if (event.coins > 0) " · ${event.coins}" else ""}",
+                    "sent ${event.hypeType?.displayName ?: LiveGift.find(event.hypeTypeRaw)?.name ?: "Hype"}${if (event.coins > 0) " · ${event.coins}" else ""}",
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,

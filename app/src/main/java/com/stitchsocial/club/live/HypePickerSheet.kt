@@ -216,8 +216,13 @@ private fun HypeCard(
         )
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.stitchsocial.club.R.drawable.ic_notif_hype_coin),
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
             Text(
-                "🪙 ${hype.coinCost}",
+                "${hype.coinCost}",
                 color = Color.Yellow,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,

@@ -7,8 +7,8 @@
  *
  * FIXED vs previous:
  *   - Discussion card: shows pinned/creator post first; "Start One" CTA when empty
- *   - Upper Flow card: onTap opens MemberLeaderboardView sheet (sort by level)
- *   - Top Supporters: onTap opens MemberLeaderboardView (sort by hypeGiven)
+ *   - Upper Flow card: onTap opens CommunityLeaderboardView (Level tab)
+ *   - Top Supporters: onTap opens CommunityLeaderboardView (Supporters tab)
  *   - Badge Holders: onTap opens BadgeGalleryView sheet
  *   - Creator header: Go Live FAB for isCreator
  *   - leaderboardSort state added
@@ -65,16 +65,6 @@ private val textPrimary  = Color.White
 private val textSecondary = Color(0xFF8B8FA3)
 private val textMuted    = Color(0xFF5A5E72)
 
-// MARK: - Leaderboard Sort (matches iOS LeaderboardSort)
-
-enum class LeaderboardSort(val label: String) {
-    LEVEL("Level"),
-    HYPES_GIVEN("Hype Given"),
-    HYPES_RECEIVED("Hype Received"),
-    POSTS("Posts"),
-    STREAMS("Streams Attended")
-}
-
 // MARK: - CommunityDetailView
 
 @Composable
@@ -99,7 +89,6 @@ fun CommunityDetailView(
     var showingSupporters by remember { mutableStateOf(false) }
     var showingBadges by remember { mutableStateOf(false) }
     var showingHighlight by remember { mutableStateOf(false) }
-    var leaderboardSort by remember { mutableStateOf(LeaderboardSort.LEVEL) }
 
     // Live stream state — mirrored from a snapshot listener on the community
     // doc so the WATCH pill updates in real time as the creator goes on/off.
@@ -246,7 +235,7 @@ fun CommunityDetailView(
                         UpperFlowCard(
                             topMembers = topMembers,
                             modifier = Modifier.weight(1f),
-                            onTap = { leaderboardSort = LeaderboardSort.LEVEL; showingLeaderboard = true }
+                            onTap = { showingLeaderboard = true }
                         )
                     }
                 }
@@ -261,7 +250,7 @@ fun CommunityDetailView(
                         TopSupportersCard(
                             topMembers = topMembers,
                             modifier = Modifier.weight(1f),
-                            onTap = { leaderboardSort = LeaderboardSort.HYPES_GIVEN; showingSupporters = true }
+                            onTap = { showingSupporters = true }
                         )
                     }
                 }
@@ -437,13 +426,12 @@ fun CommunityDetailView(
 
     // Leaderboard / Supporters drill-down sheet
     if (showingLeaderboard || showingSupporters) {
-        MemberLeaderboardView(
+        CommunityLeaderboardView(
             communityID = communityID,
-            members = if (showingSupporters)
-                topMembers.sortedByDescending { it.totalHypesGiven }
-            else
-                topMembers.sortedByDescending { it.level },
-            sort = leaderboardSort,
+            creatorName = communityItem.creatorDisplayName,
+            memberCount = communityItem.memberCount,
+            userID = userID,
+            initialTab = if (showingSupporters) LeaderboardTab.SUPPORTERS else LeaderboardTab.LEVEL,
             onDismiss = { showingLeaderboard = false; showingSupporters = false }
         )
     }
@@ -872,37 +860,6 @@ internal fun ComposePostSheet(userID: String, communityID: String, membership: C
     }
 }
 
-// MARK: - Member Leaderboard View (drill-down for Upper Flow + Supporters)
-@Composable
-fun MemberLeaderboardView(communityID: String, members: List<CommunityMembership>, sort: LeaderboardSort, onDismiss: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(darkBg)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 48.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onDismiss) { Icon(Icons.Default.ArrowBack, null, tint = accentCyan) }
-            Text(sort.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = textPrimary, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Spacer(Modifier.size(48.dp))
-        }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(members) { idx, member ->
-                Row(Modifier.fillMaxWidth().background(cardBg, RoundedCornerShape(12.dp)).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${idx + 1}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (idx < 3) accentGold else textMuted, modifier = Modifier.width(24.dp))
-                    MemberAvatar(name = member.displayName, size = 36)
-                    Column(Modifier.weight(1f)) {
-                        Text(member.username, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = textPrimary)
-                        Text("Lv ${member.level} · ${formatXP(member.localXP)} XP", fontSize = 11.sp, color = textSecondary)
-                    }
-                    val value = when (sort) {
-                        LeaderboardSort.HYPES_GIVEN -> "${member.totalHypesGiven} 🔥"
-                        LeaderboardSort.HYPES_RECEIVED -> "${member.totalHypesReceived} 💎"
-                        else -> "Lv ${member.level}"
-                    }
-                    Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accentCyan)
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Badge Gallery View
 @Composable
 fun BadgeGalleryView(membership: CommunityMembership?, onDismiss: () -> Unit) {
     val userLevel = membership?.level ?: 0

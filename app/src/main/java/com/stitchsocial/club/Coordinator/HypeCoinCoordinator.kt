@@ -265,7 +265,7 @@ class HypeCoinCoordinator private constructor(context: Context) {
     }
 
     /** Server's post-move balance — shown now, confirmed by the listener. */
-    private fun applyBalanceAfter(balanceAfter: Int) {
+    fun applyBalanceAfter(balanceAfter: Int) {
         val userID  = currentUserID ?: return
         val updated = (cachedBalance ?: HypeCoinBalance.empty(userID)).copy(availableCoins = balanceAfter)
         cachedBalance      = updated

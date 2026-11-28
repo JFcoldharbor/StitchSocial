@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.functions.FirebaseFunctions
@@ -115,6 +116,7 @@ fun PayoutHistoryPage(onDismiss: () -> Unit) {
                     SettingsGroupCard {
                         SettingsRow(
                             title = "On its way to your bank",
+                            leading = { PayoutIconView(PayoutIcon.DEPOSITED, size = 32.dp) },
                             subtitle = "Stripe sends this automatically",
                             value = money(inStripe), showChevron = false,
                         )
@@ -125,19 +127,20 @@ fun PayoutHistoryPage(onDismiss: () -> Unit) {
                     SettingsGroupCard {
                         h.upcoming.forEachIndexed { i, u ->
                             if (i > 0) SettingsDivider(inset = Spacing.md)
-                            SettingsRow(title = u.label, subtitle = u.note, value = money(u.amountCents), showChevron = false)
+                            SettingsRow(title = u.label, leading = { PayoutIconView(PayoutIcon.SCHEDULED, size = 32.dp) }, subtitle = u.note, value = money(u.amountCents), showChevron = false)
                         }
                     }
                 }
                 SettingsSectionHeader("Paid by Stitch")
                 SettingsGroupCard {
                     if (h.sent.isEmpty()) {
-                        SettingsRow(title = "No payouts yet", showChevron = false, titleColor = AppTheme.colors.textSecondary)
+                        SettingsRow(title = "No payouts yet", leading = { PayoutIconView(PayoutIcon.SENT, size = 32.dp, modifier = Modifier.alpha(0.5f)) }, showChevron = false, titleColor = AppTheme.colors.textSecondary)
                     }
                     h.sent.forEachIndexed { i, s ->
                         if (i > 0) SettingsDivider(inset = Spacing.md)
                         SettingsRow(
                             title = s.label,
+                            leading = { PayoutIconView(PayoutIcon.forSentKind(s.kind, s.reversed), size = 32.dp) },
                             subtitle = if (s.reversed) "Reversed" else day(s.at),
                             value = money(s.amountCents), showChevron = false,
                         )
@@ -150,6 +153,7 @@ fun PayoutHistoryPage(onDismiss: () -> Unit) {
                             if (i > 0) SettingsDivider(inset = Spacing.md)
                             SettingsRow(
                                 title = depositTitle(d.status),
+                                leading = { PayoutIconView(PayoutIcon.forDeposit(d.status), size = 32.dp) },
                                 subtitle = (if (d.status == "paid") "Arrived " else "Arrives ") + day(d.arrivesAt),
                                 value = money(d.amountCents), showChevron = false,
                             )
