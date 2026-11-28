@@ -162,7 +162,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
 
     // Google Play Billing — HypeCoin in-app purchases
-    implementation("com.android.billingclient:billing-ktx:8.0.0")
+    implementation("com.android.billingclient:billing-ktx:9.1.0")
 
     implementation("io.coil-kt:coil-compose:2.5.0")
 
