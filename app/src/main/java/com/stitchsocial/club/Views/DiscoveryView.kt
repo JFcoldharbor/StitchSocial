@@ -3044,7 +3044,7 @@ private fun DiscoveryFullscreenCard(
             videos = allVideos,
             index = currentIndex,
             onIndexChange = { currentIndex = it },
-            isOnScreen = isCurrentPage,
+            isOnScreen = isCurrentPage && !com.stitchsocial.club.foundation.FeedCover.covered.value,
             isPaused = isAnnouncementShowing,
             fitBandFor = { fitBand },
             fitOverrideFor = { page -> if (page == 0 && isAdOnScreen) fitOverride else null },

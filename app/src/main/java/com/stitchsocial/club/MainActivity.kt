@@ -467,6 +467,8 @@ fun MainScreen() {
 
     // Community overlay state
     var isShowingCommunity by remember { mutableStateOf(false) }
+    // The feeds under a community stay paused (their page is still "current").
+    LaunchedEffect(isShowingCommunity) { com.stitchsocial.club.foundation.FeedCover.covered.value = isShowingCommunity }
     var selectedCommunityItem by remember { mutableStateOf<CommunityListItem?>(null) }
     /// Stream to open immediately once the community screen mounts (go-live tap).
     var autoOpenStreamID by remember { mutableStateOf<String?>(null) }
@@ -615,6 +617,18 @@ fun MainScreen() {
     val firebaseUser by authService.currentUser.collectAsState()
     val authLoading by authService.isLoading.collectAsState()
     val currentModal by navigationCoordinator.currentModal.collectAsState()
+    // A community surface asking for the recorder (Stitch / record) — see
+    // CommunityClipRouter.openRecorder. The router is already armed.
+    val communityRecordAsk by com.stitchsocial.club.community.CommunityClipRouter.openRequests.collectAsState()
+    LaunchedEffect(communityRecordAsk) {
+        if (communityRecordAsk == 0L) return@LaunchedEffect
+        if (!AccountStanding.guardPosting()) {
+            com.stitchsocial.club.community.CommunityClipRouter.cancel()
+            return@LaunchedEffect
+        }
+        Log.d("STITCH_MAIN", "🎬 COMMUNITY: recorder requested")
+        navigationCoordinator.showModal(ModalState.RECORDING, mapOf("context" to RecordingContext.NewThread))
+    }
     val modalData by navigationCoordinator.modalData.collectAsState()
 
     // ✅ CRITICAL: Pause all videos when recording modal shows
@@ -2110,6 +2124,7 @@ private fun TabContent(
                 isAnnouncementShowing = isAnnouncementShowing,
                 onShowThreadView = onShowThreadView,
                 onDashActiveChange = onDashActiveChange,
+                onShowCommunity = onShowCommunity,
                 modifier = Modifier.fillMaxSize()
             )
         }

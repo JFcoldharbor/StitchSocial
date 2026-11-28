@@ -99,6 +99,8 @@ fun HomeFeedView(
      *  stand down on Dash — the banner is what FRIENDS has INSTEAD of Dash's
      *  streak tile, not as well as it. */
     onDashActiveChange: (Boolean) -> Unit = {},
+    /** Opens a community on the app's main route (the one wired to the recorder). */
+    onShowCommunity: ((com.stitchsocial.club.community.CommunityListItem) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -440,6 +442,7 @@ fun HomeFeedView(
                 userID = userID,
                 onCreate = { navigationCoordinator?.showModal(ModalState.RECORDING) },
                 navigationCoordinator = navigationCoordinator,
+                onShowCommunity = onShowCommunity,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -522,7 +525,8 @@ private fun ThreadVideoCard(
             onIndexChange = { currentIndex = it },
             // Nothing plays under an announcement. The one-shot pause broadcast can't
             // stop a player that starts after it, such as a feed that finishes loading.
-            isOnScreen = isCurrentPage && !isAnnouncementShowing,
+            // …nor under a community (FeedCover), even after the recorder closes.
+            isOnScreen = isCurrentPage && !isAnnouncementShowing && !com.stitchsocial.club.foundation.FeedCover.covered.value,
             fitBandFor = { fitBand },
             onScrollingChange = onHorizontalDragChange
         )

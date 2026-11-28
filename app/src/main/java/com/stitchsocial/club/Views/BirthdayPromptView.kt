@@ -133,14 +133,18 @@ fun BirthdayPromptView(
                     // COPPA: never persist the child's birthdate or age —
                     // only the block marker.
                     try {
-                        db.collection("users").document(userID).set(
-                            mapOf("privacySettings" to mapOf(
-                                "ageGroup" to "blocked",
-                                "blockedAt" to Timestamp(Date()),
-                                "blockReason" to "age_policy"
-                            )),
-                            com.google.firebase.firestore.SetOptions.merge()
-                        ).await()
+                        // Never hangs: with no connection the write waits for the
+                        // server indefinitely, and the block mustn't wait on it.
+                        kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                            db.collection("users").document(userID).set(
+                                mapOf("privacySettings" to mapOf(
+                                    "ageGroup" to "blocked",
+                                    "blockedAt" to Timestamp(Date()),
+                                    "blockReason" to "age_policy"
+                                )),
+                                com.google.firebase.firestore.SetOptions.merge()
+                            ).await()
+                        }
                     } catch (_: Exception) {
                         // Still block locally — do not let a network error
                         // leave a rejected child signed in.
@@ -153,20 +157,33 @@ fun BirthdayPromptView(
                 val ageGroup = if (age >= 18) "adult" else "teen"
                 // The birthdate itself is owner-only: users/{id}/private/profile.
                 // Only the derived ageGroup goes on the public doc.
-                com.stitchsocial.club.services.PrivateProfileService
-                    .writeBirthdate(userID, selectedDate)
-                db.collection("users").document(userID).set(
-                    mapOf("privacySettings" to mapOf(
-                        "ageGroup" to ageGroup,
-                        "ageVerifiedAt" to Timestamp(Date())
-                    )),
-                    com.google.firebase.firestore.SetOptions.merge()
-                ).await()
+                // A write waits for the server; with no connection it would wait
+                // forever behind the spinner (iOS fix 133b6dc). Give up after 20s
+                // and say so instead.
+                val saved = kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                    com.stitchsocial.club.services.PrivateProfileService
+                        .writeBirthdate(userID, selectedDate)
+                    db.collection("users").document(userID).set(
+                        mapOf("privacySettings" to mapOf(
+                            "ageGroup" to ageGroup,
+                            "ageVerifiedAt" to Timestamp(Date())
+                        )),
+                        com.google.firebase.firestore.SetOptions.merge()
+                    ).await()
+                    true
+                }
+                if (saved == null) {
+                    errorMessage = "That's taking too long. Check your connection and tap Continue again."
+                    return@launch
+                }
 
                 // Force token refresh so onUserBirthdateSet's custom-claim
-                // write lands on the next request.
+                // write lands on the next request. Bounded too: it's a nicety,
+                // not a reason to hold the person here.
                 try {
-                    FirebaseAuth.getInstance().currentUser?.getIdToken(true)?.await()
+                    kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                        FirebaseAuth.getInstance().currentUser?.getIdToken(true)?.await()
+                    }
                 } catch (_: Exception) { }
 
                 if (ageGroup == "adult") onCompleted(AgeGateOutcome.Adult(selectedDate))

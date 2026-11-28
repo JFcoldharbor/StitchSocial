@@ -168,7 +168,11 @@ fun CommunityDetailV2View(
      * finished clip comes back through [CommunityClipRouter], not as a global
      * video.
      */
-    onRecordClip: (communityID: String, postID: String?) -> Unit = { _, _ -> },
+    // Default: ask the app to open the recorder (MainActivity answers). Never a
+    // no-op — that's what left Stitch dead on an entry point that didn't pass it.
+    onRecordClip: (communityID: String, postID: String?) -> Unit = { cid, postID ->
+        com.stitchsocial.club.community.CommunityClipRouter.openRecorder(cid, postID)
+    },
 ) {
     val db = remember { FirebaseFirestore.getInstance("stitchfin") }
     val scope = rememberCoroutineScope()
@@ -200,6 +204,8 @@ fun CommunityDetailV2View(
     // The clip the app recorder handed back for a NEW thread in this channel.
     var recordedClipUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var selectedPost by remember { mutableStateOf<CommunityPost?>(null) }
+    /** The post was opened from its Stitch pill: start the recorder once it's up. */
+    var stitchOnOpen by remember { mutableStateOf(false) }
     var showingGoLive by remember { mutableStateOf(false) }
     var showingLiveStream by remember { mutableStateOf(false) }
     var showingLeaderboard by remember { mutableStateOf(false) }
@@ -517,7 +523,9 @@ fun CommunityDetailV2View(
                         }
                     },
                     onHype = { vm.hype(it) },
-                    onStitch = { post -> onRecordClip(communityID, post.id) },
+                    // iOS parity: the card's Stitch pill opens the post with the
+                    // stitch recorder starting, rather than a bare recorder.
+                    onStitch = { post -> stitchOnOpen = true; selectedPost = post },
                 )
             }
 
@@ -674,9 +682,11 @@ fun CommunityDetailV2View(
             post = post,
             membership = membership,
             isCommunityCreator = isCreator,
-            onDismiss = { selectedPost = null },
+            onDismiss = { selectedPost = null; stitchOnOpen = false },
             onDeleted = { deleted -> vm.removePost(deleted.id) },
             onRecordClip = { cid, postID -> onRecordClip(cid, postID) },
+            startStitching = stitchOnOpen,
+            onStitchStarted = { stitchOnOpen = false },
         )
     }
 }

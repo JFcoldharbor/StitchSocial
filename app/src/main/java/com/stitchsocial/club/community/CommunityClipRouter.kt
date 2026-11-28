@@ -79,6 +79,22 @@ object CommunityClipRouter {
         _finishedClip.value = null
     }
 
+    // ── Opening the recorder from anywhere ───────────────────────────────────
+    // A community surface used to need MainActivity's onRecordClip passed down
+    // to reach the recorder; any entry point that forgot to pass it got a
+    // Stitch button that did nothing. Now a surface asks here, and MainActivity
+    // (which owns the recorder) answers.
+
+    private val _openRequests = MutableStateFlow(0L)
+    /** Bumped once per "open the recorder" ask; MainActivity collects it. */
+    val openRequests: StateFlow<Long> = _openRequests.asStateFlow()
+
+    /** Arm for this community / post and ask MainActivity to show the recorder. */
+    fun openRecorder(communityID: String, postID: String? = null) {
+        request(communityID, postID)
+        _openRequests.value = _openRequests.value + 1
+    }
+
     /** True when the recorder should route its result here instead of going global. */
     val isArmed: Boolean get() = _target.value != null
 }

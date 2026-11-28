@@ -101,6 +101,13 @@ fun DashView(
     onOpenEvent: ((StitchEventEntity) -> Unit)? = null,
     /** Opens the recorder stitching onto a holiday card (the top button). */
     navigationCoordinator: com.stitchsocial.club.coordination.NavigationCoordinator? = null,
+    /**
+     * Opens a community on the app's main route. That route is wired to the
+     * recorder (record + Stitch) and survives it: the recorder unmounts the
+     * tab, which would take a community opened inside Dash with it. Dash's own
+     * copy (below) had no recorder at all, so Stitch on a post did nothing.
+     */
+    onShowCommunity: ((CommunityListItem) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val occasionScope = rememberCoroutineScope()
@@ -183,7 +190,13 @@ fun DashView(
      * last.
      */
     data class CommunityRoute(val item: CommunityListItem, val joinLive: Boolean)
-    var openCommunity by remember { mutableStateOf<CommunityRoute?>(null) }
+    var openCommunityLocal by remember { mutableStateOf<CommunityRoute?>(null) }
+    // Browsing goes to the main route; joining a live (and any caller without
+    // the main route) stays on Dash's own copy, which handles auto-join.
+    fun openCommunityRoute(route: CommunityRoute) {
+        val main = onShowCommunity
+        if (!route.joinLive && main != null) main(route.item) else openCommunityLocal = route
+    }
 
     /** The next thing on the calendar: live first, then the soonest upcoming. */
     val nextEvent: StitchEventEntity? = liveEvents.firstOrNull()
@@ -362,13 +375,13 @@ fun DashView(
                 DashCommunities(
                     communities = communities,
                     onOpenCommunities = openCommunities,
-                    onTap = { openCommunity = CommunityRoute(it, joinLive = false) }
+                    onTap = { openCommunityRoute(CommunityRoute(it, joinLive = false)) }
                 )
             } else if (suggested.isNotEmpty()) {
                 DashSuggested(
                     suggested = suggested,
                     onOpenCommunities = openCommunities,
-                    onTap = { openCommunity = CommunityRoute(it, joinLive = false) }
+                    onTap = { openCommunityRoute(CommunityRoute(it, joinLive = false)) }
                 )
             }
 
@@ -378,7 +391,7 @@ fun DashView(
                     // This row says LIVE, so it joins the stream. Opening the
                     // community page from here answers a different question than
                     // the one the avatar asks.
-                    onTap = { openCommunity = CommunityRoute(it, joinLive = true) }
+                    onTap = { openCommunityRoute(CommunityRoute(it, joinLive = true)) }
                 )
             }
 
@@ -405,7 +418,7 @@ fun DashView(
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             CommunityListView(
                 userID = userID,
-                onShowCommunity = { openCommunity = CommunityRoute(it, joinLive = false) },
+                onShowCommunity = { openCommunityRoute(CommunityRoute(it, joinLive = false)) },
                 onClose = { showingCommunities = false },
                 modifier = Modifier.fillMaxSize()
             )
@@ -415,7 +428,7 @@ fun DashView(
     // The same screen CommunityListView opens for a tapped row, so a community
     // reached from Dash and one reached from the list are the same view with the
     // same state. By item, not a flag plus a stashed id.
-    openCommunity?.let { route ->
+    openCommunityLocal?.let { route ->
         // A community is a full-screen takeover: the bottom tab bar and Home's
         // FRIENDS/DASH tabs step aside (they drew over it and over its
         // leaderboard). On close, the list underneath may still want it hidden.
@@ -428,7 +441,7 @@ fun DashView(
             communityID = route.item.id,
             communityItem = route.item,
             autoJoinLive = route.joinLive,
-            onDismiss = { openCommunity = null }
+            onDismiss = { openCommunityLocal = null }
         )
     }
 

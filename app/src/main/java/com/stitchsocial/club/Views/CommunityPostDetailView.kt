@@ -92,7 +92,17 @@ fun CommunityPostDetailView(
     onDeleted: (CommunityPost) -> Unit,
     /** Opens the real app recorder scoped to this post (a stitch/video reply). */
     onRecordClip: (communityID: String, postID: String) -> Unit,
+    /** Opened from a post card's Stitch pill: go straight to the recorder (iOS parity). */
+    startStitching: Boolean = false,
+    onStitchStarted: () -> Unit = {},
 ) {
+    LaunchedEffect(post.id, startStitching) {
+        if (startStitching) {
+            kotlinx.coroutines.delay(350)   // let the page settle under the recorder
+            onRecordClip(communityID, post.id)
+            onStitchStarted()
+        }
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val feed = remember { CommunityFeedService.shared }
@@ -529,6 +539,10 @@ fun CommunityClipPlayer(
         onDispose { player.stop(); player.release() }
     }
     LaunchedEffect(playing) { player.playWhenReady = playing }
+    // The community recorder is up (stitch / record): this video goes quiet,
+    // and stays paused when the recorder closes until it's tapped again.
+    val recording by com.stitchsocial.club.community.CommunityClipRouter.target.collectAsState()
+    LaunchedEffect(recording) { if (recording != null) { playing = false; player.pause() } }
 
     Box(
         modifier = modifier
