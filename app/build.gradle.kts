@@ -45,7 +45,7 @@ android {
         applicationId = "com.stitchsocial.club"
         minSdk = 28
         targetSdk = 36
-        versionCode = 42
+        versionCode = 45
         versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
