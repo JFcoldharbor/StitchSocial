@@ -38,13 +38,13 @@ val canSign = resolvedKeystore?.exists() == true
 
 android {
     namespace = "com.stitchsocial.club"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
 
         applicationId = "com.stitchsocial.club"
         minSdk = 28
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 42
         versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -162,7 +162,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
 
     // Google Play Billing — HypeCoin in-app purchases
-    implementation("com.android.billingclient:billing-ktx:7.0.0")
+    implementation("com.android.billingclient:billing-ktx:8.0.0")
 
     implementation("io.coil-kt:coil-compose:2.5.0")
 
