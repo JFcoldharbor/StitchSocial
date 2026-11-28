@@ -193,6 +193,9 @@ class HypeCoinBillingManager private constructor(context: Context) {
      * CACHING: ProductDetails cached in memory for session lifetime.
      * Re-queried only on reconnect or explicit refreshProducts() call.
      */
+    /** Why the last product load failed (null = it didn't). Shapes the buyer's message. */
+    @Volatile private var lastLoadFailure: Int? = null
+
     private suspend fun loadProducts() {
         val productList = HypeCoinPackage.entries.map { pkg ->
             QueryProductDetailsParams.Product.newBuilder()
@@ -211,9 +214,11 @@ class HypeCoinBillingManager private constructor(context: Context) {
             result.productDetailsList?.forEach { details ->
                 productDetailsCache[details.productId] = details
             }
+            lastLoadFailure = null
             if (BuildConfig.DEBUG) { println("✅ BILLING: Loaded ${productDetailsCache.size}/${HypeCoinPackage.entries.size} products") }
         } else {
-            if (BuildConfig.DEBUG) { println("❌ BILLING: Failed to load products - ${result.billingResult.debugMessage}") }
+            lastLoadFailure = result.billingResult.responseCode
+            if (BuildConfig.DEBUG) { println("❌ BILLING: Failed to load products (${result.billingResult.responseCode}) - ${result.billingResult.debugMessage}") }
         }
     }
 
@@ -260,8 +265,19 @@ class HypeCoinBillingManager private constructor(context: Context) {
 
         val details = productDetailsCache[pkg.playBillingProductId]
         if (details == null) {
-            if (BuildConfig.DEBUG) { println("❌ BILLING: ProductDetails not loaded for ${pkg.playBillingProductId}") }
-            _purchaseState.value = PurchaseState.Failed("Product not available. Please try again.")
+            if (BuildConfig.DEBUG) { println("❌ BILLING: ProductDetails not loaded for ${pkg.playBillingProductId} (last load: $lastLoadFailure)") }
+            // Products load once, on connect. If that failed (no network, or the
+            // Play Store's own account needs signing in again — which Play
+            // reports as SERVICE_UNAVAILABLE / ERROR), "try again" never
+            // worked: nothing reloaded them. Reload now so the next tap can.
+            scope.launch { loadProducts() }
+            val playProblem = lastLoadFailure == BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE ||
+                lastLoadFailure == BillingClient.BillingResponseCode.ERROR ||
+                lastLoadFailure == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE
+            _purchaseState.value = PurchaseState.Failed(
+                if (playProblem) "Google Play couldn't load coin packs. Open the Play Store, make sure you're signed in, then try again."
+                else "Coin packs are still loading. Please try again in a moment."
+            )
             return false
         }
 
