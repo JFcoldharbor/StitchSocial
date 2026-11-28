@@ -1312,6 +1312,10 @@ fun DiscoveryView(
                             else -> picksPage = vertical
                         }
                     },
+                    onOpenLive = { live -> com.stitchsocial.club.live.LiveDeepLink.request(live.creatorID, live.streamID) },
+                    onOpenVideo = { videoID ->
+                        NotificationRouter.request(NotificationRouter.TYPE_SHARED_LINK, mapOf("videoID" to videoID))
+                    },
                     onClose = {
                         picksPage = null
                         selectedCategory = DiscoveryCategory.FOR_YOU
@@ -1363,6 +1367,20 @@ fun DiscoveryView(
                 com.stitchsocial.club.landing.StitchPicksVertical.MUSIC ->
                     Box(modifier = Modifier.fillMaxSize().zIndex(200f)) {
                         com.stitchsocial.club.landing.StitchPicksMusicView(onClose = { picksPage = null })
+                    }
+                com.stitchsocial.club.landing.StitchPicksVertical.GAMES ->
+                    Box(modifier = Modifier.fillMaxSize().zIndex(200f)) {
+                        com.stitchsocial.club.landing.StitchPicksGamesView(
+                            // The same live route a go-live notification takes.
+                            onOpenLive = { live -> com.stitchsocial.club.live.LiveDeepLink.request(live.creatorID, live.streamID) },
+                            // The same route a /v link takes: the fullscreen player.
+                            onOpenVideo = { videoID ->
+                                com.stitchsocial.club.foundation.NotificationRouter.request(
+                                    com.stitchsocial.club.foundation.NotificationRouter.TYPE_SHARED_LINK, mapOf("videoID" to videoID)
+                                )
+                            },
+                            onClose = { picksPage = null },
+                        )
                     }
                 else -> Unit
             }

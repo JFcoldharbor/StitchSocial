@@ -31,6 +31,8 @@ fun GoLivePromptSheet(
     onCancel: () -> Unit
 ) {
     var message by remember { mutableStateOf("") }
+    var showingSimulcast by remember { mutableStateOf(false) }
+    if (showingSimulcast) SimulcastSettingsScreen(onClose = { showingSimulcast = false })
 
     // A push notification's usable length. Capping here rather than letting the
     // system truncate is what stops an invite ending mid-word on the lock screen.
@@ -90,6 +92,10 @@ fun GoLivePromptSheet(
                 fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.End)
             )
+
+            Spacer(Modifier.height(12.dp))
+            // Partners only — the row hides itself for everyone else.
+            SimulcastRow(onOpen = { showingSimulcast = true })
 
             Spacer(Modifier.height(18.dp))
 

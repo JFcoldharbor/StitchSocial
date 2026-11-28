@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,7 +51,8 @@ enum class StitchPicksVertical(val label: String, val icon: ImageVector, val acc
     SPORTS("Sports", Icons.Default.SportsBasketball, Color(0xFFE8C872)),
     MOVIES("Movies", Icons.Default.Movie, Color(0xFFF0625F)),
     SHOWS("Shows", Icons.Default.LiveTv, Color(0xFFB79BFF)),
-    MUSIC("Music", Icons.Default.MusicNote, Color(0xFF5FD8E8));
+    MUSIC("Music", Icons.Default.MusicNote, Color(0xFF5FD8E8)),
+    GAMES("Games", Icons.Default.SportsEsports, Color(0xFF7CF29A));
 
     companion object {
         val movieGenres = setOf(ShowGenre.MOVIE, ShowGenre.SHORT_FILM, ShowGenre.DOCUMENTARY)
@@ -105,50 +108,13 @@ fun StitchPicksVerticalCover(vertical: StitchPicksVertical, modifier: Modifier =
     }
 }
 
-@Composable
-private fun StitchPicksVerticalCard(
-    vertical: StitchPicksVertical,
-    title: String,
-    detail: String?,
-    badge: String? = null,
-    onOpen: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, vertical.accent.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
-            .background(Color(0xFF10151C))
-            .clickable(onClick = onOpen)
-            .semantics(mergeDescendants = true) { contentDescription = "Stitch Picks ${vertical.label}. $title" }
-    ) {
-        StitchPicksVerticalCover(vertical)
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                detail?.let {
-                    Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            badge?.let {
-                Text(
-                    it, color = vertical.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                )
-            }
-            Text("›", color = Color.White.copy(alpha = 0.5f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
 /**
- * The hub. [movies] and [shows] are null until they've been split; the cards
- * show without a count until then. Sports is hidden for teens, as on Dash.
+ * The hub (redesign 2026-11-28, canvas "Stitch Picks Hub"): the title once,
+ * category chips, tonight's Sports slate as the one big card (it's the
+ * time-bound one), then a row of REAL thumbnails per category, each with
+ * See all — Games first, since a live game is time-bound too. A category
+ * with nothing in it collapses to one "coming soon" line. [movies] and
+ * [shows] are null until they've been split. Sports is hidden for teens.
  */
 @Composable
 fun StitchPicksHubView(
@@ -156,12 +122,15 @@ fun StitchPicksHubView(
     shows: List<VideoCollection>?,
     onOpen: (StitchPicksVertical) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenLive: (GamingLive) -> Unit = {},
+    onOpenVideo: (String) -> Unit = {},
 ) {
     val showsSports = !com.stitchsocial.club.services.TeenSafety.viewerIsTeen
     var picksPage by remember { mutableStateOf(PicksDash.last) }
     var picksFailed by remember { mutableStateOf(false) }
-    var artistCount by remember { mutableStateOf<Int?>(null) }
+    var artists by remember { mutableStateOf<List<Landing>?>(null) }
+    var games by remember { mutableStateOf<GamesShelf?>(null) }
     LaunchedEffect(Unit) {
         if (showsSports) {
             val loaded = PicksDash.load()
@@ -169,62 +138,281 @@ fun StitchPicksHubView(
             if (loaded != null) picksPage = loaded
         }
     }
-    LaunchedEffect(Unit) { artistCount = LandingService.artistPages().size }
+    LaunchedEffect(Unit) { artists = LandingService.artistPages() }
+    LaunchedEffect(Unit) { games = GamesShelfService.load() }
+    // Tiles are shows, so they carry the SHOW's name (an episode's own title can be blank).
+    val showTitles = remember { mutableStateMapOf<String, String>() }
+    LaunchedEffect(shows, movies) {
+        (shows.orEmpty() + movies.orEmpty()).mapNotNull { it.showId?.takeIf { id -> id.isNotBlank() } }.distinct()
+            .filter { it !in showTitles }
+            .forEach { id -> runCatching { ShowService.shared.getShow(id)?.title }.getOrNull()?.takeIf { it.isNotBlank() }?.let { showTitles[id] = it } }
+    }
+    fun tileTitle(ep: VideoCollection) = ep.showId?.let { showTitles[it] } ?: ep.title.ifBlank { "Untitled" }
     BackHandler(onBack = onClose)
 
-    fun titles(eps: List<VideoCollection>) = eps.map { it.showId ?: it.id }.distinct().size
-    fun countLine(list: List<VideoCollection>?, noun: String): String? {
-        list ?: return null
-        val n = titles(list)
-        return when (n) { 0 -> "Coming soon"; 1 -> "1 $noun"; else -> "$n ${noun}s" }
-    }
+    // One tile per show (its newest episode), newest first.
+    fun perShow(eps: List<VideoCollection>?) = eps.orEmpty().distinctBy { it.showId ?: it.id }.take(12)
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .displayCutoutPadding()
-            .padding(top = 8.dp)
+        modifier = modifier.fillMaxSize().background(Color.Black).displayCutoutPadding().padding(top = 8.dp)
     ) {
         IconButton(onClick = onClose) {
             Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
         }
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            Text("Stitch Picks", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color.White)
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Stitch Picks", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color.White)
+                Text("Tonight's slate, games, shows and music, picked on Stitch.", fontSize = 14.sp, color = HubColors.soft)
+            }
+
+            // Chips: shortcuts straight into each category.
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val order = buildList {
+                    if (showsSports) add(StitchPicksVertical.SPORTS)
+                    addAll(listOf(StitchPicksVertical.GAMES, StitchPicksVertical.SHOWS, StitchPicksVertical.MUSIC, StitchPicksVertical.MOVIES))
+                }
+                order.forEach { v ->
+                    HubChip(v, live = v == StitchPicksVertical.GAMES && games?.live?.isNotEmpty() == true) { onOpen(v) }
+                }
+            }
 
             if (showsSports) {
                 val night = picksPage?.night
-                val title = when {
-                    picksFailed || picksPage == null -> "Open tonight's slate"
-                    night == null -> "Tonight's slate"
-                    else -> night.title.ifBlank { "Tonight's slate" }
-                }
-                StitchPicksVerticalCard(
-                    vertical = StitchPicksVertical.SPORTS,
-                    title = title,
+                SlateCard(
+                    title = when {
+                        picksFailed || picksPage == null -> "Open tonight's slate"
+                        night == null -> "Tonight's slate"
+                        else -> night.title.ifBlank { "Tonight's slate" }
+                    },
                     detail = if (picksFailed || picksPage == null) null else picksStatusLine(night),
-                    badge = picksPage?.takeIf { it.recordTotal > 0 }?.let { "${it.recordRight} of ${it.recordTotal} right" },
-                    onOpen = { onOpen(StitchPicksVertical.SPORTS) }
+                    record = picksPage?.takeIf { it.recordTotal > 0 }?.let { "${it.recordRight} of ${it.recordTotal} right" },
+                    onOpen = { onOpen(StitchPicksVertical.SPORTS) },
                 )
             }
-            StitchPicksVerticalCard(StitchPicksVertical.MOVIES, "Movies on Stitch", countLine(movies, "movie")) {
-                onOpen(StitchPicksVertical.MOVIES)
+
+            // Games: lives first, then clips.
+            val g = games
+            HubRow(StitchPicksVertical.GAMES, "Games", empty = g != null && g.live.isEmpty() && g.videos.isEmpty(), loading = g == null,
+                onSeeAll = { onOpen(StitchPicksVertical.GAMES) }) {
+                g?.live?.forEach { l -> LiveGameTile(l) { onOpenLive(l) } }
+                g?.videos?.take(12)?.forEach { v -> ClipTile(v.thumbnailURL, v.title, if (v.username.isBlank()) "" else "@${v.username}") { onOpenVideo(v.videoID) } }
             }
-            StitchPicksVerticalCard(StitchPicksVertical.SHOWS, "Shows on Stitch", countLine(shows, "show")) {
-                onOpen(StitchPicksVertical.SHOWS)
+
+            val showTiles = perShow(shows)
+            HubRow(StitchPicksVertical.SHOWS, "Shows", empty = shows != null && showTiles.isEmpty(), loading = shows == null,
+                onSeeAll = { onOpen(StitchPicksVertical.SHOWS) }) {
+                showTiles.forEach { ep -> WideTile(ep.coverImageURL, tileTitle(ep), ep.creatorName, StitchPicksVertical.SHOWS.accent) { onOpen(StitchPicksVertical.SHOWS) } }
             }
-            StitchPicksVerticalCard(
-                StitchPicksVertical.MUSIC, "Artists on Stitch",
-                artistCount?.let { if (it == 1) "1 artist" else "$it artists" }
-            ) { onOpen(StitchPicksVertical.MUSIC) }
+
+            val a = artists
+            HubRow(StitchPicksVertical.MUSIC, "Music", empty = a != null && a.isEmpty(), loading = a == null,
+                onSeeAll = { onOpen(StitchPicksVertical.MUSIC) }) {
+                a?.take(12)?.forEach { artist ->
+                    ArtistTile(artist.logoURL ?: artist.coverURL, artist.name, artist.release?.title ?: artist.songThread?.title ?: "") {
+                        onOpen(StitchPicksVertical.MUSIC)
+                    }
+                }
+            }
+
+            val movieTiles = perShow(movies)
+            HubRow(StitchPicksVertical.MOVIES, "Movies", empty = movies != null && movieTiles.isEmpty(), loading = movies == null,
+                onSeeAll = { onOpen(StitchPicksVertical.MOVIES) }) {
+                movieTiles.forEach { ep -> PosterTile(ep.coverImageURL, tileTitle(ep), StitchPicksVertical.MOVIES.accent) { onOpen(StitchPicksVertical.MOVIES) } }
+            }
         }
+    }
+}
+
+private object HubColors {
+    val card = Color(0xFF12161D)
+    val line = Color(0xFF262C38)
+    val soft = Color(0xFFA9B0BE)
+    val softer = Color(0xFFC9CED8)
+    val live = Color(0xFFFF3B30)
+}
+
+@Composable
+private fun HubChip(v: StitchPicksVertical, live: Boolean, onTap: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .height(40.dp)
+            .clip(CircleShape)
+            .background(HubColors.card)
+            .border(1.dp, HubColors.line, CircleShape)
+            .clickable(onClickLabel = v.label, onClick = onTap)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(v.accent))
+        Text(v.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        if (live) LiveTag()
+    }
+}
+
+@Composable
+private fun LiveTag() {
+    Text(
+        "LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black,
+        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(HubColors.live).padding(horizontal = 5.dp, vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun SlateCard(title: String, detail: String?, record: String?, onOpen: () -> Unit) {
+    val gold = StitchPicksVertical.SPORTS.accent
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(HubColors.card)
+            .border(1.dp, gold.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .clickable(onClickLabel = "Open tonight's slate", onClick = onOpen)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("SPORTS · TONIGHT", color = gold, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp, modifier = Modifier.weight(1f))
+            record?.let {
+                Text(it, color = gold, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.clip(CircleShape).background(gold.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 5.dp))
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            detail?.let { Text(it, color = HubColors.softer, fontSize = 14.sp) }
+        }
+        Text("Make your picks", color = Color(0xFF0E1117), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.clip(CircleShape).background(gold).padding(horizontal = 18.dp, vertical = 11.dp))
+    }
+}
+
+/** A category: heading + See all, then a sideways row; nothing in it → one "coming soon" line. */
+@Composable
+private fun HubRow(
+    v: StitchPicksVertical, title: String, empty: Boolean, loading: Boolean,
+    onSeeAll: () -> Unit, tiles: @Composable RowScope.() -> Unit,
+) {
+    if (empty) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF10151C)).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(v.accent))
+            Spacer(Modifier.width(8.dp))
+            Text(title, color = HubColors.softer, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Coming soon", color = Color(0xFF8A92A3), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(v.accent))
+            Spacer(Modifier.width(8.dp))
+            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            Text("See all", color = v.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(CircleShape).clickable(onClickLabel = "See all $title", onClick = onSeeAll).padding(horizontal = 6.dp, vertical = 8.dp))
+        }
+        if (loading) {
+            Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = v.accent, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
+        } else {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                content = tiles
+            )
+        }
+    }
+}
+
+@Composable
+private fun TileImage(url: String?, modifier: Modifier, fallback: Color) {
+    Box(modifier.background(Brush.verticalGradient(listOf(fallback.copy(alpha = 0.35f), Color(0xFF10151C))))) {
+        if (!url.isNullOrBlank()) {
+            coil.compose.AsyncImage(model = url, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun LiveGameTile(l: GamingLive, onTap: () -> Unit) {
+    Box(
+        modifier = Modifier.width(150.dp).height(220.dp).clip(RoundedCornerShape(14.dp))
+            .border(1.dp, HubColors.live.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF3A1D2A), Color(0xFF120B12))))
+            .clickable(onClickLabel = "Watch @${l.username} live", onClick = onTap)
+    ) {
+        TileImage(l.profileImageURL, Modifier.fillMaxSize(), HubColors.live)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
+        Box(Modifier.padding(10.dp)) { LiveTag() }
+        Column(Modifier.align(Alignment.BottomStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(l.game, color = StitchPicksVertical.GAMES.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (l.title.isNotBlank()) Text(l.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("@${l.username}", color = HubColors.softer, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun ClipTile(image: String?, title: String, by: String, onTap: () -> Unit) {
+    Box(
+        modifier = Modifier.width(120.dp).height(220.dp).clip(RoundedCornerShape(14.dp))
+            .clickable(onClickLabel = title.ifBlank { "Play" }, onClick = onTap)
+    ) {
+        TileImage(image, Modifier.fillMaxSize(), StitchPicksVertical.GAMES.accent)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
+        Column(Modifier.align(Alignment.BottomStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (title.isNotBlank()) Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (by.isNotBlank()) Text(by, color = HubColors.softer, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun WideTile(image: String?, title: String, by: String, accent: Color, onTap: () -> Unit) {
+    Column(
+        modifier = Modifier.width(200.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = title, onClick = onTap),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        TileImage(image, Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(12.dp)), accent)
+        Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (by.isNotBlank()) Text(by, color = HubColors.soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun PosterTile(image: String?, title: String, accent: Color, onTap: () -> Unit) {
+    Column(
+        modifier = Modifier.width(120.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = title, onClick = onTap),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        TileImage(image, Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(12.dp)), accent)
+        Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ArtistTile(image: String?, name: String, sub: String, onTap: () -> Unit) {
+    val cyan = StitchPicksVertical.MUSIC.accent
+    Column(
+        modifier = Modifier.width(96.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = name, onClick = onTap),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        TileImage(image, Modifier.size(88.dp).clip(CircleShape).border(2.dp, cyan, CircleShape), cyan)
+        Text(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (sub.isNotBlank()) Text(sub, color = HubColors.soft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

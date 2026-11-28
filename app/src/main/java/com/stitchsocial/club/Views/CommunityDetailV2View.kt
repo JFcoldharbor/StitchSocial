@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PlayArrow
@@ -468,6 +469,7 @@ fun CommunityDetailV2View(
                     home = home,
                     isCreator = isCreator,
                     isLive = isCreatorLiveRealtime,
+                    liveStreamID = liveStreamID,
                     liveViewerCount = liveViewerCount,
                     membership = membership,
                     topMembers = state.topMembers,
@@ -507,6 +509,13 @@ fun CommunityDetailV2View(
                     onShowLeaderboard = { showingLeaderboard = true },
                     onShowSupporters = { showingSupporters = true },
                     onOpenPost = { selectedPost = it },
+                    onOpenCoverPost = { postID ->
+                        scope.launch {
+                            val post = state.posts.firstOrNull { it.id == postID }
+                                ?: com.stitchsocial.club.community.CommunityFeedService.shared.fetchPost(postID, communityID)
+                            post?.let { selectedPost = it }
+                        }
+                    },
                     onHype = { vm.hype(it) },
                     onStitch = { post -> onRecordClip(communityID, post.id) },
                 )
@@ -686,6 +695,7 @@ private fun CommunityHomeColumn(
     home: CommunityHome?,
     isCreator: Boolean,
     isLive: Boolean,
+    liveStreamID: String?,
     liveViewerCount: Int?,
     membership: CommunityMembership?,
     topMembers: List<CommunityMembership>,
@@ -707,12 +717,17 @@ private fun CommunityHomeColumn(
     onShowLeaderboard: () -> Unit,
     onShowSupporters: () -> Unit = {},
     onOpenPost: (CommunityPost) -> Unit,
+    onOpenCoverPost: (String) -> Unit,
     onHype: (CommunityPost) -> Unit,
     onStitch: (CommunityPost) -> Unit,
 ) {
     val top10 = remember(topMembers) { topMembers.take(10) }
     val interests = home?.interests
     val adIndex = if (posts.isEmpty()) -1 else minOf(2, posts.lastIndex)
+
+    // The full recorded live, from the "Last live" cover (partners, 7 days).
+    var replayURL by remember { mutableStateOf<String?>(null) }
+    replayURL?.let { url -> ReplayPlayer(url) { replayURL = null } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -722,6 +737,15 @@ private fun CommunityHomeColumn(
         item(key = "header") {
             CoverAndIdentity(
                 coverURL = home?.coverURL,
+                cover = home?.cover,
+                liveStreamID = liveStreamID,
+                onOpenCover = { c ->
+                    when {
+                        c.kind == "replay" && c.videoURL != null -> replayURL = c.videoURL
+                        c.postID != null -> onOpenCoverPost(c.postID)
+                        c.videoID != null -> onOpenVideo(c.videoID)
+                    }
+                },
                 creatorName = creatorName,
                 creatorImage = creatorImage,
                 isPartner = isPartner,
@@ -825,6 +849,9 @@ private fun CommunityHomeColumn(
 @Composable
 private fun CoverAndIdentity(
     coverURL: String?,
+    cover: com.stitchsocial.club.community.CommunityCover?,
+    liveStreamID: String?,
+    onOpenCover: (com.stitchsocial.club.community.CommunityCover) -> Unit,
     creatorName: String,
     creatorImage: String?,
     isPartner: Boolean,
@@ -845,6 +872,9 @@ private fun CoverAndIdentity(
             Cover(
                 height = 330.dp,
                 coverURL = coverURL,
+                // While live, the cover plays the stream itself, muted; tap joins.
+                media = if (liveStreamID != null) ({ LiveCoverPreview(liveStreamID) }) else null,
+                onTap = onJoinLive,
                 fallback = B.liveCoverFallback,
                 fadeHeight = 140.dp,
                 onBack = onBack,
@@ -908,7 +938,10 @@ private fun CoverAndIdentity(
     Box {
         Cover(
             height = 230.dp,
-            coverURL = coverURL,
+            coverURL = cover?.imageURL ?: coverURL,
+            media = cover?.videoURL?.let { url -> { CoverVideo(url) } },
+            label = cover?.let { coverLabel(it) },
+            onTap = cover?.takeIf { it.postID != null || it.videoID != null || it.kind == "replay" }?.let { c -> { onOpenCover(c) } },
             fallback = B.coverFallback,
             fadeHeight = 120.dp,
             onBack = onBack,
@@ -948,6 +981,9 @@ private fun Cover(
     height: Dp,
     coverURL: String?,
     fallback: Color,
+    media: (@Composable () -> Unit)? = null,
+    label: String? = null,
+    onTap: (() -> Unit)? = null,
     fadeHeight: Dp,
     onBack: () -> Unit,
     trailing: @Composable () -> Unit,
@@ -958,6 +994,7 @@ private fun Cover(
             .fillMaxWidth()
             .height(height)
             .background(fallback)
+            .then(if (onTap != null) Modifier.clickable(onClickLabel = "Open") { onTap() } else Modifier)
     ) {
         if (coverURL != null) {
             AsyncImage(
@@ -965,6 +1002,22 @@ private fun Cover(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // The video (or live stream) plays over its own still, so there's
+        // never a black flash while it loads.
+        media?.invoke()
+        label?.let {
+            Text(
+                it, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 64.dp, end = 64.dp, top = 18.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
             )
         }
         Box(
@@ -991,6 +1044,94 @@ private fun Cover(
             bottom()
         }
     }
+}
+
+private fun coverLabel(c: com.stitchsocial.club.community.CommunityCover): String? = when (c.kind) {
+    "post" -> "\uD83D\uDD25 Trending" + if (c.username.isNotBlank()) " · @${c.username}" else ""
+    "video" -> "New" + if (c.username.isNotBlank()) " from @${c.username}" else ""
+    "replay" -> "\u25B6 Last live" + if (c.title.isNotBlank()) " · ${c.title}" else ""
+    else -> null
+}
+
+/** A recorded live, full screen, with sound and the player's controls. */
+@Composable
+private fun ReplayPlayer(url: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val player = remember(url) {
+        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+            setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
+            playWhenReady = true
+            prepare()
+        }
+    }
+    DisposableEffect(player) { onDispose { player.stop(); player.release() } }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx -> androidx.media3.ui.PlayerView(ctx).apply { this.player = player; useController = true } },
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(Modifier.statusBarsPadding().padding(12.dp)) {
+                RoundButton(onClick = onClose, contentDescription = "Close replay") {
+                    Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+/** The cover video: muted, looping, no controls, never takes audio focus. */
+@Composable
+private fun CoverVideo(url: String) {
+    val context = LocalContext.current
+    val player = remember(url) {
+        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+            setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+            volume = 0f
+            playWhenReady = true
+            prepare()
+        }
+    }
+    DisposableEffect(player) { onDispose { player.stop(); player.release() } }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx ->
+            androidx.media3.ui.PlayerView(ctx).apply {
+                this.player = player
+                useController = false
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+/**
+ * The live, playing in the cover, muted. Joins as a watch-only preview
+ * (AgoraStreamService.joinAsPreview), which steps aside for the real live
+ * screen and never leaves a channel that screen is in. Re-asserts every few
+ * seconds so it comes back after you leave the full live.
+ */
+@Composable
+private fun LiveCoverPreview(streamID: String) {
+    val context = LocalContext.current
+    val agora = remember { com.stitchsocial.club.live.AgoraStreamService.getInstance() }
+    val uid by agora.remoteUid.collectAsState()
+    val surface = remember { agora.createRendererView(context) }
+    LaunchedEffect(streamID) {
+        if (!agora.isReady()) agora.initEngine(context)
+        while (true) {
+            agora.joinAsPreview(streamID)
+            delay(4_000)
+        }
+    }
+    LaunchedEffect(uid) { if (uid != 0) agora.setupRemoteVideo(surface, uid) }
+    DisposableEffect(streamID) { onDispose { agora.leavePreview() } }
+    androidx.compose.ui.viewinterop.AndroidView(factory = { surface }, modifier = Modifier.fillMaxSize())
 }
 
 @Composable

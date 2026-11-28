@@ -60,6 +60,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -232,7 +234,21 @@ private fun GlowingName(text: String) {
  * carries their crown / glow / supporter level.
  */
 @Composable
-fun LiveChatRow(msg: StreamChatMessage, room: LiveGiftRoomState, creatorID: String) {
+fun LiveChatRow(
+    msg: StreamChatMessage,
+    room: LiveGiftRoomState,
+    creatorID: String,
+    onUser: ((String) -> Unit)? = null,
+) {
+    // System lines ("joined", hype bursts) have no person behind them.
+    val tappable = onUser != null && !msg.isSystem && msg.authorID.isNotBlank() && msg.authorID != "system"
+    Box(if (tappable) Modifier.clickable { onUser?.invoke(msg.authorID) } else Modifier) {
+        LiveChatRowBody(msg, room, creatorID)
+    }
+}
+
+@Composable
+private fun LiveChatRowBody(msg: StreamChatMessage, room: LiveGiftRoomState, creatorID: String) {
     val levels by SupporterService.shared.levels.collectAsState()
     val level = msg.supporter ?: levels[creatorID]?.get(msg.authorID)
     val gift = msg.liveGift
@@ -331,7 +347,7 @@ fun HotPill(modifier: Modifier = Modifier) {
 // MARK: - Top Gifters + pinned Legend
 
 @Composable
-fun TopGiftersStrip(gifters: List<LiveTopGifter>, modifier: Modifier = Modifier) {
+fun TopGiftersStrip(gifters: List<LiveTopGifter>, modifier: Modifier = Modifier, onUser: ((String) -> Unit)? = null) {
     if (gifters.isEmpty()) return
     Row(
         modifier = modifier
@@ -344,6 +360,7 @@ fun TopGiftersStrip(gifters: List<LiveTopGifter>, modifier: Modifier = Modifier)
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(if (i == 0) Gold.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.45f))
+                    .then(if (onUser != null) Modifier.clickable { onUser(g.userID) } else Modifier)
                     .padding(horizontal = 7.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -383,12 +400,13 @@ fun shortCount(n: Int): String = when {
 }
 
 @Composable
-fun PinnedLegendBar(legend: LivePinnedLegend, modifier: Modifier = Modifier) {
+fun PinnedLegendBar(legend: LivePinnedLegend, modifier: Modifier = Modifier, onUser: ((String) -> Unit)? = null) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(Gold.copy(alpha = 0.18f))
             .border(1.dp, Gold.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .then(if (onUser != null) Modifier.clickable { onUser(legend.senderID) } else Modifier)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -407,11 +425,33 @@ fun PinnedLegendBar(legend: LivePinnedLegend, modifier: Modifier = Modifier) {
 
 /** The pinned Legend, then Top Gifters — top of both the viewer and host screens. */
 @Composable
-fun GiftStatusHeader(room: LiveGiftRoomState, modifier: Modifier = Modifier) {
+fun GiftStatusHeader(room: LiveGiftRoomState, modifier: Modifier = Modifier, onUser: ((String) -> Unit)? = null) {
     if (room.pinnedLegend == null && room.topGifters.isEmpty()) return
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        room.pinnedLegend?.let { PinnedLegendBar(it) }
-        TopGiftersStrip(room.topGifters)
+        room.pinnedLegend?.let { PinnedLegendBar(it, onUser = onUser) }
+        TopGiftersStrip(room.topGifters, onUser = onUser)
+    }
+}
+
+// MARK: - Tap a person → their profile
+
+/**
+ * Full-screen profile for whoever was tapped (a leaderboard row, a supporter,
+ * a chat name, a Top Gifter…). A dialog, so it opens over anything —
+ * including a live, which keeps playing underneath.
+ */
+@Composable
+fun ProfileOverlay(userID: String?, onDismiss: () -> Unit) {
+    if (userID.isNullOrBlank() || userID == "system") return
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        com.stitchsocial.club.views.ProfileView(
+            userID = userID,
+            viewingUserID = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid,
+            onDismiss = onDismiss,
+        )
     }
 }
 

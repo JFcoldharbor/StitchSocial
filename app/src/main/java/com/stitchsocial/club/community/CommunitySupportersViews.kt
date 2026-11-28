@@ -71,6 +71,8 @@ fun CommunitySupportersSection(creatorID: String, onOpenSupporters: (() -> Unit)
     }
     if (legends.isEmpty() && top.isEmpty()) return
     val dateFmt = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
+    var profileID by remember { mutableStateOf<String?>(null) }
+    com.stitchsocial.club.live.ProfileOverlay(profileID) { profileID = null }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (legends.isNotEmpty()) {
@@ -85,6 +87,7 @@ fun CommunitySupportersSection(creatorID: String, onOpenSupporters: (() -> Unit)
                             .clip(RoundedCornerShape(16.dp))
                             .background(Brush.horizontalGradient(listOf(Gold.copy(alpha = 0.2f), Gold.copy(alpha = 0.04f))))
                             .border(1.dp, Gold.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                            .clickable { profileID = e.userID }
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -124,6 +127,7 @@ fun CommunitySupportersSection(creatorID: String, onOpenSupporters: (() -> Unit)
                             .width(88.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color.White.copy(alpha = 0.04f))
+                            .clickable { profileID = s.userID }
                             .padding(vertical = 10.dp, horizontal = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -163,6 +167,8 @@ fun ProfileGiftStatusSection(userID: String, modifier: Modifier = Modifier) {
     }
     if (badges.isEmpty() && honors.isEmpty() && supporting.isEmpty()) return
     val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
+    var profileID by remember { mutableStateOf<String?>(null) }
+    com.stitchsocial.club.live.ProfileOverlay(profileID) { profileID = null }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         badges.forEach { b ->
@@ -172,6 +178,7 @@ fun ProfileGiftStatusSection(userID: String, modifier: Modifier = Modifier) {
                     .clip(RoundedCornerShape(16.dp))
                     .background(Brush.horizontalGradient(listOf(Gold.copy(alpha = 0.2f), Gold.copy(alpha = 0.04f))))
                     .border(1.dp, Gold.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                    .clickable { profileID = b.creatorID }
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -192,6 +199,7 @@ fun ProfileGiftStatusSection(userID: String, modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color.White.copy(alpha = 0.04f))
+                    .clickable { profileID = h.creatorID }
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -224,6 +232,7 @@ fun ProfileGiftStatusSection(userID: String, modifier: Modifier = Modifier) {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color.White.copy(alpha = 0.04f))
+                        .clickable { profileID = s.creatorID }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

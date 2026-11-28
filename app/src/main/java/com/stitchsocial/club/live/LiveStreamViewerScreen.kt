@@ -251,6 +251,8 @@ fun LiveStreamViewerScreen(
     // Auto-scroll chat to bottom when new messages arrive.
     val chatListState = rememberLazyListState()
     val topHide = rememberTopAutoHide()
+    var profileID by remember { mutableStateOf<String?>(null) }
+    ProfileOverlay(profileID) { profileID = null }
     KeepScreenOn()
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -332,6 +334,7 @@ fun LiveStreamViewerScreen(
                 // Gift status: the Legend pinned for the stream, then Top Gifters.
                 GiftStatusHeader(
                     room = giftRoom,
+                    onUser = { profileID = it },
                     modifier = Modifier.padding(horizontal = 12.dp).padding(top = 2.dp),
                 )
             }
@@ -355,7 +358,7 @@ fun LiveStreamViewerScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         items(messages.takeLast(8), key = { it.id }) { msg ->
-                            LiveChatRow(msg, giftRoom, communityID)
+                            LiveChatRow(msg, giftRoom, communityID, onUser = { profileID = it })
                         }
                     }
                 }

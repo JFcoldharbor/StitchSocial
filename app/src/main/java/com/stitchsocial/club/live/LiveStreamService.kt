@@ -51,6 +51,14 @@ class LiveStreamService private constructor() {
     // ── Firestore + coroutine scope ─────────────────────────────────────────
 
     private val db = FirebaseFirestore.getInstance("stitchfin")
+
+    /** The host's Agora uid on the stream doc — Media Push (simulcast, CDN)
+     *  needs it to know whose video to send. Written once, right after joining. */
+    fun savePublisherUid(creatorID: String, streamID: String, uid: Int) {
+        if (uid == 0) return
+        db.collection("communities").document(creatorID).collection("streams").document(streamID)
+            .update("agoraUID", uid)
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /// Creators with a start in progress, claimed under [startLock] before any

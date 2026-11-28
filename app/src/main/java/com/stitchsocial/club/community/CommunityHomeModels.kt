@@ -14,8 +14,10 @@ package com.stitchsocial.club.community
 
 /** community_home({communityID}) */
 data class CommunityHome(
-    /** Thumbnail of the creator's latest top-level video. */
+    /** The cover's still image (what older builds showed). */
     val coverURL: String? = null,
+    /** What fills the top of the page: a trending post, a fresh video, or the photo. */
+    val cover: CommunityCover? = null,
     /** Members active in the last 7 days; null when the server couldn't say. */
     val activeThisWeek: Int? = null,
     val interests: CommunityInterests = CommunityInterests(),
@@ -25,10 +27,46 @@ data class CommunityHome(
     companion object {
         fun from(raw: Map<String, Any?>): CommunityHome = CommunityHome(
             coverURL = (raw["coverURL"] as? String)?.takeIf { it.isNotBlank() },
+            cover = raw["cover"].asMap()?.let { CommunityCover.from(it) },
             activeThisWeek = (raw["activeThisWeek"] as? Number)?.toInt(),
             interests = CommunityInterests.from(raw["interests"].asMap()),
             owner = raw["owner"].asMap()?.let { CommunityHomeOwner.from(it) },
         )
+    }
+}
+
+/**
+ * The community cover (communityHome.js pickCover), in the server's order:
+ * the most-hyped video post this week (anyone's), the creator's newest
+ * original video from the last 14 days, else their profile photo. It plays
+ * muted when there's a video; a tap opens the post / video.
+ */
+data class CommunityCover(
+    val kind: String,                 // "post" | "video" | "photo"
+    val imageURL: String,
+    val videoURL: String? = null,
+    val title: String = "",
+    val username: String = "",
+    val userID: String = "",
+    val postID: String? = null,
+    val videoID: String? = null,
+    val hypeCount: Int = 0,
+) {
+    companion object {
+        fun from(raw: Map<String, Any?>): CommunityCover? {
+            val image = (raw["imageURL"] as? String)?.takeIf { it.isNotBlank() } ?: return null
+            return CommunityCover(
+                kind = raw["kind"] as? String ?: "photo",
+                imageURL = image,
+                videoURL = (raw["videoURL"] as? String)?.takeIf { it.isNotBlank() },
+                title = raw["title"] as? String ?: "",
+                username = raw["username"] as? String ?: "",
+                userID = raw["userID"] as? String ?: "",
+                postID = (raw["postID"] as? String)?.takeIf { it.isNotBlank() },
+                videoID = (raw["videoID"] as? String)?.takeIf { it.isNotBlank() },
+                hypeCount = (raw["hypeCount"] as? Number)?.toInt() ?: 0,
+            )
+        }
     }
 }
 

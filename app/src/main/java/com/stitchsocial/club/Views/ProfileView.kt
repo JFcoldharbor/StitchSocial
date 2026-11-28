@@ -49,6 +49,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.Canvas
@@ -618,12 +623,38 @@ fun ProfileView(
 
     // Swipe-to-dismiss
     val offsetY = remember { Animatable(0f) }
+    // Swipe down to close. The profile scrolls, so its list takes the drag
+    // before the pointerInput below ever sees it; this hooks the scroll
+    // instead: a pull down while already at the top moves the page, a push
+    // back up undoes it, and letting go past 150 px closes the profile.
+    val swipeToClose = remember(onDismiss, isOwnProfile) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (onDismiss == null || isOwnProfile || offsetY.value <= 0f || available.y >= 0f) return Offset.Zero
+                val take = maxOf(available.y, -offsetY.value)
+                scope.launch { offsetY.snapTo(offsetY.value + take) }
+                return Offset(0f, take)
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (onDismiss == null || isOwnProfile || available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
+                scope.launch { offsetY.snapTo(offsetY.value + available.y) }
+                return Offset(0f, available.y)
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (offsetY.value <= 0f) return Velocity.Zero
+                if (offsetY.value > 150f || available.y > 2500f) onDismiss?.invoke()
+                else offsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                return available
+            }
+        }
+    }
 
     // ===== MAIN LAYOUT =====
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(AppTheme.colors.bg)
+            .nestedScroll(swipeToClose)
             .then(
                 if (!isOwnProfile && onDismiss != null) {
                     Modifier.pointerInput(Unit) {
@@ -906,15 +937,18 @@ fun ProfileView(
             }
         }
 
-        // Close button overlay for other profiles (iOS: top-right X)
+        // Close button for other profiles. Top-LEFT: the top-right corner
+        // holds the profile's share and ••• buttons, which it used to cover.
+        // Swiping the page down also closes it (the drag handler above).
         if (!isOwnProfile && onDismiss != null) {
             Box(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
-                contentAlignment = Alignment.TopEnd
+                contentAlignment = Alignment.TopStart
             ) {
                 IconButton(
                     onClick = { onDismiss.invoke() },
-                    modifier = Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                    // Same look as the share / ••• buttons (it was a dark icon on a dark circle).
+                    modifier = Modifier.size(40.dp).background(AppTheme.colors.surface, CircleShape)
                 ) {
                     Icon(Icons.Default.Close, "Close", tint = AppTheme.colors.textPrimary, modifier = Modifier.size(18.dp))
                 }

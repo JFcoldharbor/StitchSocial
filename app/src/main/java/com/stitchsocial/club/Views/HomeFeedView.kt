@@ -449,7 +449,10 @@ fun HomeFeedView(
         // filter you toggle and an underline reads as a place you are. Every label
         // carries its own shadow: on FRIENDS this sits on video, and chrome over
         // video never borrows contrast from a background it doesn't have.
-        HomeSurfaceTabs(
+        // Hidden under a full-screen takeover (a community opened from Dash):
+        // FRIENDS/DASH mean nothing inside a community.
+        val takeoverUp by com.stitchsocial.club.foundation.FullScreenSurfaceState.isUp.collectAsState()
+        if (!takeoverUp) HomeSurfaceTabs(
             selected = homeSurface,
             onSelect = { homeSurface = it },
             modifier = Modifier

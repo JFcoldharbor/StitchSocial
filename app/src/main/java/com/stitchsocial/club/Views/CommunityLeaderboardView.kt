@@ -252,6 +252,8 @@ fun CommunityLeaderboardView(
     val me = remember { mutableStateMapOf<LeaderboardTab, LeaderboardMe>() }
     val avatars = remember { mutableStateMapOf<String, String>() }
     var refreshing by remember { mutableStateOf(false) }
+    var profileID by remember { mutableStateOf<String?>(null) }
+    val openProfile: (String) -> Unit = { profileID = it }
 
     suspend fun load(t: LeaderboardTab, force: Boolean = false) {
         if (entries[t] != null && !force) return
@@ -349,9 +351,9 @@ fun CommunityLeaderboardView(
                         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 110.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        item(key = "podium") { Podium(list.take(3), tab, rings, avatars, levelOf) }
+                        item(key = "podium") { Podium(list.take(3), tab, rings, avatars, levelOf, openProfile) }
                         itemsIndexed(list.drop(3), key = { _, e -> e.userID }) { i, e ->
-                            BoardRow(i + 4, e, mine = e.userID == userID, tab, avatars[e.userID], levelOf(e.userID))
+                            BoardRow(i + 4, e, mine = e.userID == userID, tab, avatars[e.userID], levelOf(e.userID), openProfile)
                         }
                     }
                 }
@@ -360,6 +362,7 @@ fun CommunityLeaderboardView(
         me[tab]?.let { m ->
             MeBar(m, tab, avatars[userID], modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
+        com.stitchsocial.club.live.ProfileOverlay(profileID) { profileID = null }
     }
 }
 
@@ -370,6 +373,7 @@ private fun Podium(
     rings: List<Color>,
     avatars: Map<String, String>,
     levelOf: (String) -> com.stitchsocial.club.live.SupporterLevel?,
+    onUser: (String) -> Unit,
 ) {
     val order = listOf(1, 0, 2).filter { it < top.size }
     Row(
@@ -381,7 +385,7 @@ private fun Podium(
             val e = top[i]
             val size = if (i == 0) 84.dp else 66.dp
             Column(
-                modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {},
+                modifier = Modifier.weight(1f).clickable { onUser(e.userID) }.semantics(mergeDescendants = true) {},
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -438,11 +442,13 @@ private fun BoardRow(
     tab: LeaderboardTab,
     avatar: String?,
     supporter: com.stitchsocial.club.live.SupporterLevel?,
+    onUser: (String) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
+            .clickable { onUser(e.userID) }
             .background(if (mine) LB.blue.copy(alpha = 0.12f) else LB.card)
             .border(1.dp, if (mine) LB.blue.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(16.dp))
             .semantics(mergeDescendants = true) {}

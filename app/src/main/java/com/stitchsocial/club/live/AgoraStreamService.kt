@@ -59,6 +59,11 @@ class AgoraStreamService private constructor() {
     private val _remoteUserJoined = MutableStateFlow(false)
     val remoteUserJoined: StateFlow<Boolean> = _remoteUserJoined.asStateFlow()
 
+    /** Our own uid once joined (0 before). The host's is saved on the stream
+     *  doc as agoraUID: the server's simulcast / CDN push needs it. */
+    private val _localUid = MutableStateFlow(0)
+    val localUid: StateFlow<Int> = _localUid.asStateFlow()
+
     private val _remoteUid = MutableStateFlow(0)
     val remoteUid: StateFlow<Int> = _remoteUid.asStateFlow()
 
@@ -113,11 +118,44 @@ class AgoraStreamService private constructor() {
     // handler logs success.
     // ─────────────────────────────────────────────────────────────────────────
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // Cover preview — the community cover plays the live MUTED. A preview only
+    // ever owns the engine when nothing else does: a real viewer or host join
+    // takes it over (and unmutes), and leavePreview() never touches a channel
+    // a real viewer is in. One engine, one channel, so this flag is the guard.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Volatile private var previewMode = false
+
+    fun joinAsPreview(channelName: String) {
+        val rtc = engine ?: return
+        if (currentChannel != null && !previewMode) return        // a real viewer/host has it
+        if (currentChannel == channelName && previewMode) return  // already previewing
+        joinViewerChannel(rtc, channelName, 0, null)
+        if (currentChannel == channelName) {
+            previewMode = true
+            rtc.muteAllRemoteAudioStreams(true)
+        }
+    }
+
+    /** Leaves only if the cover still owns the channel. */
+    fun leavePreview() {
+        if (previewMode) leaveChannel()
+    }
+
     fun joinAsViewer(channelName: String, uid: Int = 0, token: String? = null) {
         val rtc = engine ?: run {
             Log.w(TAG, "joinAsViewer called before initEngine")
             return
         }
+        // Taking over from a cover preview: same channel stays connected
+        // (the idempotent check below), but it's a real viewer now, with sound.
+        previewMode = false
+        rtc.muteAllRemoteAudioStreams(false)
+        joinViewerChannel(rtc, channelName, uid, token)
+    }
+
+    private fun joinViewerChannel(rtc: RtcEngine, channelName: String, uid: Int, token: String?) {
 
         // Idempotent — if we're already in this channel, no-op.
         if (currentChannel == channelName) return
@@ -160,6 +198,8 @@ class AgoraStreamService private constructor() {
             Log.w(TAG, "joinAsBroadcaster called before initEngine")
             return
         }
+        previewMode = false
+        rtc.muteAllRemoteAudioStreams(false)
 
         if (currentChannel == channelName) return
         if (currentChannel != null) rtc.leaveChannel()
@@ -204,9 +244,11 @@ class AgoraStreamService private constructor() {
     }
 
     fun leaveChannel() {
+        previewMode = false
         engine?.leaveChannel()
         engine?.stopPreview()
         currentChannel = null
+        _localUid.value = 0
         _remoteUserJoined.value = false
         _remoteUid.value = 0
     }
@@ -240,6 +282,7 @@ class AgoraStreamService private constructor() {
     private val handler = object : IRtcEngineEventHandler() {
         override fun onJoinChannelSuccess(channel: String?, uid: Int, elapsed: Int) {
             Log.d(TAG, "✅ JOINED channel='$channel' uid=$uid elapsed=${elapsed}ms")
+            _localUid.value = uid
         }
 
         override fun onRejoinChannelSuccess(channel: String?, uid: Int, elapsed: Int) {

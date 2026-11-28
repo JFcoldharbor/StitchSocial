@@ -416,6 +416,13 @@ fun DashView(
     // reached from Dash and one reached from the list are the same view with the
     // same state. By item, not a flag plus a stashed id.
     openCommunity?.let { route ->
+        // A community is a full-screen takeover: the bottom tab bar and Home's
+        // FRIENDS/DASH tabs step aside (they drew over it and over its
+        // leaderboard). On close, the list underneath may still want it hidden.
+        DisposableEffect(Unit) {
+            com.stitchsocial.club.foundation.FullScreenSurfaceState.set(true)
+            onDispose { com.stitchsocial.club.foundation.FullScreenSurfaceState.set(showingCommunities) }
+        }
         CommunityDetailV2View(
             userID = userID,
             communityID = route.item.id,

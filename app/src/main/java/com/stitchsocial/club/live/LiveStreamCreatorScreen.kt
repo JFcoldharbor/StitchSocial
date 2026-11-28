@@ -104,6 +104,12 @@ fun LiveStreamCreatorScreen(
     val coinService = remember { StreamCoinService.getInstance() }
 
     val activeStream by streamService.activeStream.collectAsState()
+    // Whichever lands second — the join or the stream doc — saves the host's uid.
+    val localUid by agoraService.localUid.collectAsState()
+    LaunchedEffect(localUid, activeStream?.id) {
+        val sid = activeStream?.id ?: return@LaunchedEffect
+        streamService.savePublisherUid(creatorID, sid, localUid)
+    }
     val elapsedSeconds by streamService.elapsedSeconds.collectAsState()
     val viewerCount by streamService.viewerCount.collectAsState()
     val messages by chatService.messages.collectAsState()
@@ -120,6 +126,8 @@ fun LiveStreamCreatorScreen(
 
     var isStarting by remember { mutableStateOf(true) }
     val topHide = rememberTopAutoHide()
+    var profileID by remember { mutableStateOf<String?>(null) }
+    ProfileOverlay(profileID) { profileID = null }
     KeepScreenOn()
     LaunchedEffect(isStarting) { if (!isStarting) topHide.show() }
     var startError by remember { mutableStateOf<String?>(null) }
@@ -303,6 +311,7 @@ fun LiveStreamCreatorScreen(
                 // Gift status: the pinned Legend, then this stream's Top Gifters.
                 GiftStatusHeader(
                     room = giftRoom,
+                    onUser = { profileID = it },
                     modifier = Modifier.padding(horizontal = 12.dp).padding(top = 2.dp),
                 )
             }
@@ -348,7 +357,7 @@ fun LiveStreamCreatorScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         items(messages.takeLast(8), key = { it.id }) { msg ->
-                            LiveChatRow(msg, giftRoom, creatorID)
+                            LiveChatRow(msg, giftRoom, creatorID, onUser = { profileID = it })
                         }
                     }
                 }
