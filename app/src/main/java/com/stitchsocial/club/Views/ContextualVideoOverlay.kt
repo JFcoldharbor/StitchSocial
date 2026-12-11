@@ -1228,7 +1228,12 @@ private fun CarouselOverlay(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 80.dp),
             horizontalArrangement = Arrangement.spacedBy(32.dp),
-            verticalAlignment = Alignment.CenterVertically
+            // Top, not centre: each button is a Column (icon box + label) and the
+            // boxes differ — Cool/Hype 52dp, Stitch 48dp with its sphere at the
+            // top, Tip 42dp — so centring them put every icon at a different
+            // height. Top-aligned, the 42dp spheres are nudged by
+            // CAROUSEL_SPHERE_NUDGE so all four icon centres sit 26dp down.
+            verticalAlignment = Alignment.Top
         ) {
             // Cool Button
             if (engagementViewModel != null && iconManager != null) {
@@ -1254,6 +1259,11 @@ private fun CarouselOverlay(
             }
 
             // Swappable Hype / Tip slot (swipe UP = tip, DOWN = hype)
+            Box(
+                modifier = Modifier.padding(
+                    top = if (slotMode == SwappableSlotMode.TIP) CAROUSEL_SPHERE_NUDGE else 0.dp
+                )
+            ) {
             SwappableEngagementSlot(
                 video = video,
                 videoEngagement = videoEngagement,
@@ -1267,9 +1277,11 @@ private fun CarouselOverlay(
                 hapticFeedback = hapticFeedback,
                 onAction = onAction
             )
+            }
 
             // Stitch Button — 3D base + brand rim (matches iOS)
             if (canReply) {
+                Box(modifier = Modifier.padding(top = CAROUSEL_SPHERE_NUDGE)) {
                 Overlay3DActionButton(
                     label = stitchButtonLabel,
                     rimColors = listOf(
@@ -1287,10 +1299,14 @@ private fun CarouselOverlay(
                 ) {
                     StitchButtonGlyph(useLogo = stitchUseLogo, icon = stitchButtonIcon)
                 }
+                }
             }
         }
     }
 }
+
+/** Lines a 42dp sphere (centre 21dp) up with the 52dp Cool/Hype boxes (centre 26dp). */
+private val CAROUSEL_SPHERE_NUDGE = 5.dp
 
 // MARK: - Full Contextual Overlay
 
