@@ -529,6 +529,10 @@ class DiscoveryViewModel(
             incentivized = data["incentivized"] as? Boolean ?: false,
             landingName = (data["landingName"] as? String)?.takeIf { it.isNotBlank() },
             landingSlug = (data["landingSlug"] as? String)?.takeIf { it.isNotBlank() },
+            reviewOfID = (data["reviewOfID"] as? String)?.takeIf { it.isNotBlank() },
+            reviewOfTitle = data["reviewOfTitle"] as? String,
+            reviewOfKind = data["reviewOfKind"] as? String,
+            reviewStars = (data["reviewStars"] as? Number)?.toInt(),
             // Promoted posts: the Sponsored label + CTA while a run is attached.
             promotion = com.stitchsocial.club.foundation.VideoPromotion.from(data["promotion"]),
             wasPromoted = data["wasPromoted"] as? Boolean ?: false,
@@ -1345,21 +1349,6 @@ fun DiscoveryView(
                             },
                             onOpenShow = { openShowID = it },
                             onOpenTake = { picksTake = it },
-                            onStitch = { seg ->
-                                // Suspended: the shared sheet explains instead.
-                                if (com.stitchsocial.club.services.AccountStanding.guardPosting()) {
-                                    com.stitchsocial.club.VideoManager.startRecording()
-                                    navigationCoordinator?.showModal(
-                                        ModalState.RECORDING,
-                                        mapOf(
-                                            "context" to RecordingContextFactory.createStitchToThread(
-                                                seg.threadID ?: seg.id, seg.creatorName, seg.title
-                                            ),
-                                            "parentVideo" to seg
-                                        )
-                                    )
-                                }
-                            },
                             onClose = { picksPage = null }
                         )
                     }

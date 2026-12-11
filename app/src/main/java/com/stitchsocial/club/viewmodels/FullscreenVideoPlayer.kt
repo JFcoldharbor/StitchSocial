@@ -234,19 +234,15 @@ fun FullscreenVideoPlayer(
             }
         )
 
-        // Minimal close button only
+        // Back chevron, top-start (swipe also exits).
         IconButton(
             onClick = onDismiss,
             modifier = Modifier
-                .align(Alignment.TopEnd)
+                .align(Alignment.TopStart)
                 .padding(16.dp)
-                .background(Color.Black.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape)
+                .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape)
         ) {
-            Icon(
-                Icons.Default.Close,
-                contentDescription = "Close",
-                tint = Color.White
-            )
+            Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -360,12 +356,12 @@ fun FullscreenVideoPlayer(
         IconButton(
             onClick = onDismiss,
             modifier = Modifier
-                .align(Alignment.TopEnd)
+                .align(Alignment.TopStart)
                 .statusBarsPadding()
                 .padding(16.dp)
-                .background(Color.Black.copy(alpha = 0.4f), androidx.compose.foundation.shape.CircleShape)
+                .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape)
         ) {
-            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+            Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }
 }

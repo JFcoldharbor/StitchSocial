@@ -227,6 +227,7 @@ class NavigationCoordinator(
             !com.stitchsocial.club.services.AccountStanding.guardPosting()) {
             com.stitchsocial.club.community.CommunityClipRouter.cancel()
             com.stitchsocial.club.landing.LandingPostRouter.cancel()
+            com.stitchsocial.club.landing.ReviewPostRouter.cancel()
             com.stitchsocial.club.events.EventMomentBridge.disarm()
             if (_currentModal.value != ModalState.NONE) dismissModal()
             return

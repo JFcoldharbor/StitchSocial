@@ -150,10 +150,19 @@ fun ThreadComposer(
     var announcementDraft by remember { mutableStateOf(AnnouncementDraft()) }
     var showAnnouncementSheet by remember { mutableStateOf(false) }
 
+    // A Stitch Picks review (landing/ShowReviews.kt): armed by "Review this
+    // show". Only a new thread can be one, and it can't post without stars.
+    val review = if (isNewThread) com.stitchsocial.club.landing.ReviewPostRouter.armed else null
+    var reviewStars by remember { mutableIntStateOf(0) }
+    LaunchedEffect(review?.titleID) {
+        if (review != null) title = "Review of ${review.titleName}".take(100)
+    }
+
     // Post is blocked while a challenge or event is attached but not fully configured.
     val canPost = title.isNotBlank() &&
         !(isChallenge && !challengeDraft.isValid) &&
-        !(isEvent && !eventDraft.isValid)
+        !(isEvent && !eventDraft.isValid) &&
+        (review == null || reviewStars in 1..5)
 
     // Video player
     val exoPlayer = remember {
@@ -214,6 +223,8 @@ fun ThreadComposer(
                             // recorder. Take it exactly once, here at queue time,
                             // so an unrelated later post can't inherit it.
                             val eventMoment = com.stitchsocial.club.events.EventMomentBridge.take()
+                            // Hand the stars to the uploader before dismissal.
+                            if (review != null) com.stitchsocial.club.landing.ReviewPostRouter.commit(reviewStars)
                             val announcementTitle = title.trim()
                             val announcementMessage = description.trim()
                             val creatorEmailSnapshot = capturedUserEmail
@@ -374,6 +385,10 @@ fun ThreadComposer(
 
                 // Context Banner
                 ContextBanner(recordingContext)
+
+                review?.let { r ->
+                    com.stitchsocial.club.landing.ReviewStarsPicker(r, reviewStars) { reviewStars = it }
+                }
 
                 // Title Input
                 OutlinedTextField(

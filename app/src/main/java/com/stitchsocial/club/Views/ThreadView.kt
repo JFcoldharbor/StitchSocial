@@ -965,73 +965,15 @@ private fun ThreadTopBar(
                 .background(Color.Black.copy(alpha = 0.3f), CircleShape)
         ) {
             Icon(
-                Icons.Default.Close,
-                contentDescription = "Close",
-                tint = Color.White
+                Icons.Default.ArrowBackIosNew,
+                contentDescription = "Back",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
             )
         }
 
+        // No position counter — the chain rail already shows where you are.
         Spacer(modifier = Modifier.weight(1f))
-
-        // Counter pill (matches iOS "X of Y" with swipe hints)
-        if (totalCount > 0) {
-            Column(
-                modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${currentIndex + 1}",
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "of",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 14.sp
-                    )
-                    Text(
-                        text = "$totalCount",
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.ChevronLeft,
-                        contentDescription = null,
-                        modifier = Modifier.size(10.dp),
-                        tint = if (currentIndex > 0) brandPurple else Color.White.copy(alpha = 0.2f)
-                    )
-                    Text(
-                        text = "swipe",
-                        color = Color.White.copy(alpha = 0.5f),
-                        fontSize = 10.sp
-                    )
-                    Icon(
-                        Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        modifier = Modifier.size(10.dp),
-                        tint = if (currentIndex < totalCount - 1) brandPurple else Color.White.copy(alpha = 0.2f)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        // Balance spacer (same width as close button)
-        Spacer(modifier = Modifier.size(44.dp))
     }
 }
 

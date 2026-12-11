@@ -143,6 +143,14 @@ data class CoreVideoMetadata(
     val landingName: String? = null,
     val landingSlug: String? = null,
 
+    // Stitch Picks review of a whole show or movie (landing/ShowReviews.kt):
+    // the title's id (show id, or a movie's collection id), name, "show" |
+    // "movie", and 1–5 stars. Create-only — the rules lock them after.
+    val reviewOfID: String? = null,
+    val reviewOfTitle: String? = null,
+    val reviewOfKind: String? = null,
+    val reviewStars: Int? = null,
+
     // Promoted posts (PROMOTED_POSTS_CONTRACT). All three are server-only.
     // `promotion` exists only while a paid run is attached; `wasPromoted` is
     // permanent once a run has gone live; `isFlyer` marks a post rendered from

@@ -123,12 +123,14 @@ fun VideoLandingChips(
     val slug = video.landingSlug
     val name = video.landingName ?: ""
     val tagged = !slug.isNullOrBlank() && name.isNotBlank()
-    if (!tagged && !video.incentivized) return
+    val review = video.reviewStars != null && !video.reviewOfID.isNullOrBlank()
+    if (!tagged && !video.incentivized && !review) return
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        if (review) ReviewOfChip(video, fontSize = fontSize, beforeOpen = beforeOpen)
         if (tagged) {
             LandingTagChip(landingName = name, fontSize = fontSize) {
                 beforeOpen()

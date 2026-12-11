@@ -22,6 +22,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -184,6 +186,25 @@ fun OccasionDiscoverBanner(navigationCoordinator: NavigationCoordinator?, modifi
     if (TeenSafety.viewerIsTeen) return
     val o = OccasionCenter.state?.occasion ?: return
 
+    // Shown for 30 seconds per card, then gone until the next card — it sat
+    // over Discover until you stitched. The card's id is remembered on the
+    // device, so reopening Discover the same day doesn't bring it back.
+    val prefs = androidx.compose.ui.platform.LocalContext.current
+        .getSharedPreferences("occasion_banner", android.content.Context.MODE_PRIVATE)
+    var expired by androidx.compose.runtime.remember(o.videoID) {
+        androidx.compose.runtime.mutableStateOf(prefs.getString("expired", null) == o.videoID)
+    }
+    LaunchedEffect(o.videoID) {
+        if (expired) return@LaunchedEffect
+        kotlinx.coroutines.delay(30_000)
+        prefs.edit().putString("expired", o.videoID).apply()
+        expired = true
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = !expired,
+        enter = androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()
+    ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -227,6 +248,7 @@ fun OccasionDiscoverBanner(navigationCoordinator: NavigationCoordinator?, modifi
                 .clickable(role = Role.Button) { scope.launch { stitchOntoCard(navigationCoordinator, o.videoID) } }
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         )
+    }
     }
 }
 

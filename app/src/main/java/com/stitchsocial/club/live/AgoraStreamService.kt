@@ -265,7 +265,7 @@ class AgoraStreamService private constructor() {
     // Agora paints the remote stream onto it.
     // ─────────────────────────────────────────────────────────────────────────
 
-    fun setupRemoteVideo(surfaceView: SurfaceView, uid: Int) {
+    fun setupRemoteVideo(surfaceView: android.view.View, uid: Int) {
         engine?.setupRemoteVideo(
             VideoCanvas(surfaceView, VideoCanvas.RENDER_MODE_HIDDEN, uid)
         )
@@ -276,6 +276,12 @@ class AgoraStreamService private constructor() {
     // same thing the old fallback branch handed back.
     fun createRendererView(context: Context): SurfaceView =
         SurfaceView(context.applicationContext)
+
+    // For video inside a scrolling page (the community cover). A SurfaceView
+    // draws in its own window layer, so it ignores clips, fades and scroll
+    // and spills over the content around it; a TextureView draws like any view.
+    fun createTextureRendererView(context: Context): android.view.TextureView =
+        android.view.TextureView(context)
 
     // ── Event handler ───────────────────────────────────────────────────────
 

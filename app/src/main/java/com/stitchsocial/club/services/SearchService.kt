@@ -377,6 +377,10 @@ class SearchService {
                     incentivized = data["incentivized"] as? Boolean ?: false,
                     landingName = (data["landingName"] as? String)?.takeIf { it.isNotBlank() },
                     landingSlug = (data["landingSlug"] as? String)?.takeIf { it.isNotBlank() },
+                    reviewOfID = (data["reviewOfID"] as? String)?.takeIf { it.isNotBlank() },
+                    reviewOfTitle = data["reviewOfTitle"] as? String,
+                    reviewOfKind = data["reviewOfKind"] as? String,
+                    reviewStars = (data["reviewStars"] as? Number)?.toInt(),
                     // Promoted posts: the Sponsored label + CTA while a run is attached.
                     promotion = com.stitchsocial.club.foundation.VideoPromotion.from(data["promotion"]),
                     wasPromoted = data["wasPromoted"] as? Boolean ?: false,

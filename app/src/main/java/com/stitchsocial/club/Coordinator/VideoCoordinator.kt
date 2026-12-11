@@ -1010,7 +1010,12 @@ class VideoCoordinator(
         // validates the visit and issues the post perk. Taking the fields
         // disarms the router, so only this one post is tagged.
         val landingTag = com.stitchsocial.club.landing.LandingPostRouter.takeFields()
-        val documentData = if (landingTag != null) baseDocumentData + landingTag.second else baseDocumentData
+        // A Stitch Picks review (landing/ShowReviews.kt): the composer committed
+        // the title + stars on Post; only a brand-new thread can be a review.
+        val reviewFields = if (metadata.contentType == ContentType.THREAD && metadata.threadID == null)
+            com.stitchsocial.club.landing.ReviewPostRouter.takeFields() else null
+        val documentData = (if (landingTag != null) baseDocumentData + landingTag.second else baseDocumentData) +
+            reviewFields.orEmpty()
 
         return try {
             if (BuildConfig.DEBUG) { println("💾 DATABASE: Adding document to 'videos' collection...") }
@@ -1042,7 +1047,11 @@ class VideoCoordinator(
                 taggedUserIDs = taggedUserIDs, // NEW: Include in returned metadata
                 landingID = landingTag?.first?.landingID,
                 landingSpot = landingTag?.first?.spot,
-                incentivized = landingTag != null
+                incentivized = landingTag != null,
+                reviewOfID = reviewFields?.get("reviewOfID") as? String,
+                reviewOfTitle = reviewFields?.get("reviewOfTitle") as? String,
+                reviewOfKind = reviewFields?.get("reviewOfKind") as? String,
+                reviewStars = reviewFields?.get("reviewStars") as? Int
             )
 
         } catch (e: Exception) {

@@ -64,14 +64,16 @@ import kotlinx.coroutines.delay
 
 /**
  * Stitch Picks Movies and Shows (iOS StitchPicksShelfView). Built on the Sports
- * page's layout: a preview at the top that plays on its own, muted, with the
- * fans' stitches beside it; this week's cards; fan takes; and the full list.
+ * page's layout: a preview at the top that plays on its own, muted, with that
+ * title's reviews beside it; this week's cards; reviews; and the full list.
  *
- * No host yet. The top plays previews (a clip from each title) one after
- * another, and fans stitch onto the preview that's playing.
+ * Reviews (ShowReviews.kt) are fans' video reviews of a WHOLE show or movie,
+ * with 1–5 stars, each title on its own Reviews page (ReviewsPresenter, hosted
+ * by MainActivity). They replaced "Fan calls" / "Fan takes" — stitches onto
+ * one random highlight clip.
  *
- * Navigation belongs to the host (Discovery): playing, a show's page, a take
- * and the recorder all come back out through the callbacks.
+ * Navigation belongs to the host (Discovery): playing, a show's page and a
+ * review all come back out through the callbacks.
  *
  * Layer 5: Views
  */
@@ -98,7 +100,6 @@ fun StitchPicksShelfView(
     onPlay: (VideoCollection, Int) -> Unit,
     onOpenShow: (String) -> Unit,
     onOpenTake: (CoreVideoMetadata) -> Unit,
-    onStitch: (CoreVideoMetadata) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -112,24 +113,23 @@ fun StitchPicksShelfView(
     var heroIndex by remember { mutableIntStateOf(0) }
     var muted by remember { mutableStateOf(true) }
     var paused by remember { mutableStateOf(false) }
-    var takesByThread by remember { mutableStateOf<Map<String, List<CoreVideoMetadata>>>(emptyMap()) }
-    var loadedTakes by remember { mutableStateOf(false) }
+    /** Reviews by title id (a show id, or a movie's collection id). */
+    var reviewsByTitle by remember { mutableStateOf<Map<String, List<ShowReview>>>(emptyMap()) }
+    var loadedReviews by remember { mutableStateOf(false) }
+    // A title's Reviews page is drawn over this one (MainActivity): hold the preview.
+    val portalOpen = ReviewsPresenter.target.value != null
+    val held = covered || portalOpen
     var popular by remember { mutableStateOf(false) }
     var stitchesTab by remember { mutableStateOf(false) }
     var genreFilter by remember { mutableStateOf<ShowGenre?>(null) }
 
-    val takes = remember(takesByThread) { takesByThread.values.flatten().sortedByDescending { it.createdAt } }
+    val reviews = remember(reviewsByTitle) { reviewsByTitle.values.flatten().sortedByDescending { it.video.createdAt } }
 
     // MARK: - Loading
 
-    suspend fun loadTakes(list: List<ShelfPreview>) {
-        val service = VideoServiceImpl()
-        takesByThread = coroutineScope {
-            list.map { p ->
-                async { p.threadID to runCatching { service.getThreadChildren(p.threadID) }.getOrDefault(emptyList()).sortedByDescending { it.createdAt } }
-            }.awaitAll().toMap()
-        }
-        loadedTakes = true
+    suspend fun loadReviews() {
+        reviewsByTitle = ShowReviewService.load(episodes.map { it.showId ?: it.id })
+        loadedReviews = true
     }
 
     LaunchedEffect(episodes.map { it.id }) {
@@ -154,21 +154,21 @@ fun StitchPicksShelfView(
         previews = built
         loadedPreviews = true
         heroIndex = 0
-        loadTakes(built)
+        loadReviews()
     }
 
-    // Back from the recorder or a take: the stitches may have changed.
-    var wasCovered by remember { mutableStateOf(false) }
-    LaunchedEffect(covered) {
-        if (wasCovered && !covered && previews.isNotEmpty()) loadTakes(previews)
-        wasCovered = covered
+    // Back from a Reviews page or a review: there may be new ones.
+    var wasHeld by remember { mutableStateOf(false) }
+    LaunchedEffect(held) {
+        if (wasHeld && !held) loadReviews()
+        wasHeld = held
     }
 
     val current = previews.getOrNull(heroIndex.coerceIn(0, (previews.size - 1).coerceAtLeast(0)))
 
     // One preview's length, then the next. Restarts whenever the index moves.
-    LaunchedEffect(heroIndex, previews.size, paused, covered) {
-        if (paused || covered || previews.size < 2) return@LaunchedEffect
+    LaunchedEffect(heroIndex, previews.size, paused, held) {
+        if (paused || held || previews.size < 2) return@LaunchedEffect
         delay((CLIP_LENGTH * 1000).toLong())
         heroIndex = (heroIndex + 1) % previews.size
     }
@@ -193,21 +193,27 @@ fun StitchPicksShelfView(
     }
     val listed = genreFilter?.let { g -> titles.filter { it.show?.genre == g } } ?: titles
 
-    fun record() {
-        val p = current ?: return
-        onStitch(p.segment)
-    }
-
     fun open(t: ShelfTitle) {
         if (t.show != null && t.episodes.size > 1) onOpenShow(t.id)
         else t.episodes.firstOrNull()?.let { onPlay(it, 0) }
     }
 
-    fun stitchedOn(t: CoreVideoMetadata): String {
-        val thread = takesByThread.entries.firstOrNull { e -> e.value.any { it.id == t.id } }?.key
-        val p = previews.firstOrNull { it.threadID == thread } ?: return "stitched on a preview"
-        return "stitched on ${showTitle(p.collection)}"
+    /** The playing title's Reviews page (or the first card's, before previews load). */
+    fun reviewCurrent() {
+        val c = current?.collection ?: cards.firstOrNull() ?: return
+        val id = c.showId ?: c.id
+        ReviewsPresenter.open(
+            ReviewTarget(
+                titleID = id, titleName = showTitle(c),
+                kind = if (isMovies) ReviewKind.MOVIE else ReviewKind.SHOW,
+                onWatch = {
+                    ReviewsPresenter.close()
+                    titles.firstOrNull { it.id == id }?.let { open(it) }
+                }
+            )
+        )
     }
+    val canReview = current != null || cards.isNotEmpty()
 
     // MARK: - Hero player
 
@@ -223,7 +229,7 @@ fun StitchPicksShelfView(
         player.seekTo((p.clip.teaserStart(CLIP_LENGTH) * 1000).toLong())
     }
     LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
-    LaunchedEffect(paused, covered, current?.id) { player.playWhenReady = !paused && !covered && current != null }
+    LaunchedEffect(paused, held, current?.id) { player.playWhenReady = !paused && !held && current != null }
 
     val topInset = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
 
@@ -306,16 +312,17 @@ fun StitchPicksShelfView(
                     Spacer(Modifier.size(48.dp))
                 }
 
-                // The fans' stitches on this preview, and the open slot.
+                // This title's reviews, and the way to add one.
                 Column(
                     Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 76.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    val onThis = current?.let { takesByThread[it.threadID] }.orEmpty().take(3)
-                    onThis.forEachIndexed { i, t ->
+                    val onThis = current?.let { reviewsByTitle[it.collection.showId ?: it.collection.id] }.orEmpty().take(3)
+                    onThis.forEachIndexed { i, r ->
+                        val t = r.video
                         AsyncImage(
-                            model = t.thumbnailURL, contentDescription = "${t.creatorName}'s take",
+                            model = t.thumbnailURL, contentDescription = "${t.creatorName}'s review, ${r.stars} stars",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(width = 44.dp, height = 60.dp)
@@ -331,8 +338,8 @@ fun StitchPicksShelfView(
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.35f))
                             .dashedBorder(Color.White.copy(alpha = 0.5f), 22.dp)
-                            .clickable(enabled = current != null) { record() }
-                            .semantics { contentDescription = if (isMovies) "Stitch your take onto this" else "Stitch your call onto this" },
+                            .clickable(enabled = canReview) { reviewCurrent() }
+                            .semantics { contentDescription = if (isMovies) "Review this movie" else "Review this show" },
                         contentAlignment = Alignment.Center
                     ) { Text("+", color = Color.White, fontSize = 20.sp) }
                 }
@@ -431,7 +438,7 @@ fun StitchPicksShelfView(
                 }
 
                 Text(
-                    if (isMovies) "Seen it? Stitch your take onto the trailer." else "Call what happens next. Stitch it onto the preview.",
+                    if (isMovies) "Seen it? Rate the whole movie and post a video review." else "Watching it? Rate the whole show and post a video review.",
                     color = accent.copy(alpha = 0.95f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .padding(horizontal = 16.dp).padding(top = 14.dp)
@@ -454,13 +461,13 @@ fun StitchPicksShelfView(
                         Modifier.weight(1f).heightIn(min = 50.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .clickable(enabled = current != null) { record() },
+                            .clickable(enabled = canReview) { reviewCurrent() },
                         contentAlignment = Alignment.Center
-                    ) { Text(if (isMovies) "RECORD YOUR TAKE" else "RECORD YOUR CALL", color = accent, fontSize = 15.sp, fontWeight = FontWeight.Black) }
+                    ) { Text(if (isMovies) "REVIEW THIS MOVIE" else "REVIEW THIS SHOW", color = accent, fontSize = 15.sp, fontWeight = FontWeight.Black) }
                 }
 
-                ShelfHeader(if (isMovies) "Fan takes" else "Fan calls", if (loadedTakes) "${takes.size} in so far" else null)
-                TakeList(takes.take(5), loadedTakes, isMovies, accent, ::stitchedOn, onOpenTake)
+                ShelfHeader("Reviews", if (loadedReviews) (if (reviews.size == 1) "1 so far" else "${reviews.size} so far") else null)
+                ReviewList(reviews.take(5), loadedReviews, isMovies, onOpenTake)
 
                 // ALL MOVIES / ALL SHOWS
                 Row(Modifier.padding(horizontal = 16.dp).padding(top = 22.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
@@ -494,7 +501,8 @@ fun StitchPicksShelfView(
                                     val parts = listOfNotNull(
                                         (t.show?.creatorName?.takeIf { it.isNotBlank() } ?: t.episodes.firstOrNull()?.creatorName)?.takeIf { it.isNotBlank() },
                                         t.show?.genre?.displayName,
-                                        if (!isMovies) (if (t.episodes.size == 1) "1 episode" else "${t.episodes.size} episodes") else null
+                                        if (!isMovies) (if (t.episodes.size == 1) "1 episode" else "${t.episodes.size} episodes") else null,
+                                        ReviewSummary(reviewsByTitle[t.id].orEmpty()).takeIf { it.count > 0 }?.let { "★ ${it.averageText} (${it.count})" }
                                     )
                                     Text(parts.joinToString(" · "), color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -512,29 +520,32 @@ fun StitchPicksShelfView(
                 }
 
                 Text(
-                    if (isMovies) "Takes are fans' opinions. Movies play from the creator's own collection."
-                    else "Calls are for fun. Episodes play from the creator's own show page.",
+                    if (isMovies) "Reviews are fans' opinions. Movies play from the creator's own collection."
+                    else "Reviews are fans' opinions. Episodes play from the creator's own show page.",
                     color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp)
                 )
             } else {
-                ShelfHeader(if (isMovies) "Every fan take" else "Every fan call", if (loadedTakes) "${takes.size} in all" else null)
-                if (takes.isEmpty()) {
-                    TakeList(emptyList(), loadedTakes, isMovies, accent, ::stitchedOn, onOpenTake)
+                ShelfHeader("Every review", if (loadedReviews) "${reviews.size} in all" else null)
+                if (reviews.isEmpty()) {
+                    ReviewList(emptyList(), loadedReviews, isMovies, onOpenTake)
                 } else {
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        takes.chunked(3).forEach { row ->
+                        reviews.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { t ->
+                                row.forEach { r ->
+                                    val t = r.video
                                     Box(
                                         Modifier.weight(1f).height(160.dp).clip(RoundedCornerShape(10.dp)).background(ShelfCard)
                                             .clickable { onOpenTake(t) }
-                                            .semantics { contentDescription = "${t.creatorName}'s take" }
+                                            .semantics { contentDescription = "${t.creatorName}'s ${r.stars} star review of ${t.reviewOfTitle ?: "this title"}" }
                                     ) {
                                         AsyncImage(model = t.thumbnailURL, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
-                                        Text(t.creatorName, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
+                                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
+                                        Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+                                            Text(ReviewColors.stars(r.stars), color = ReviewColors.star, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text(t.reviewOfTitle ?: t.creatorName, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
                                     }
                                 }
                                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -546,13 +557,13 @@ fun StitchPicksShelfView(
             Spacer(Modifier.height(90.dp))
         }
 
-        // Tab bar: This week · Stitches · Record
+        // Tab bar: This week · Reviews · Review
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(ShelfBg)) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF1E1E2B)))
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 6.dp, bottom = 4.dp)) {
                 TabLabel("This week", !stitchesTab, accent, Modifier.weight(1f)) { stitchesTab = false }
-                TabLabel("Stitches", stitchesTab, accent, Modifier.weight(1f)) { stitchesTab = true }
-                TabLabel("Record", false, accent, Modifier.weight(1f), enabled = current != null) { record() }
+                TabLabel("Reviews", stitchesTab, accent, Modifier.weight(1f)) { stitchesTab = true }
+                TabLabel("Review", false, accent, Modifier.weight(1f), enabled = canReview) { reviewCurrent() }
             }
         }
     }
@@ -618,43 +629,16 @@ private fun ShelfCover(c: VideoCollection, shows: Map<String, Show>, accent: Col
 }
 
 @Composable
-private fun TakeList(
-    list: List<CoreVideoMetadata>,
-    loaded: Boolean,
-    isMovies: Boolean,
-    accent: Color,
-    stitchedOn: (CoreVideoMetadata) -> String,
-    onOpen: (CoreVideoMetadata) -> Unit
-) {
+private fun ReviewList(list: List<ShowReview>, loaded: Boolean, isMovies: Boolean, onOpen: (CoreVideoMetadata) -> Unit) {
     if (list.isEmpty()) {
         Text(
-            if (!loaded) "Loading…"
-            else if (isMovies) "No takes yet. Stitch the first one onto the trailer."
-            else "No calls yet. Stitch the first one onto the preview.",
+            if (!loaded) "Loading…" else "No reviews yet. Tap ${if (isMovies) "Review this movie" else "Review this show"} to post the first one.",
             color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)
         )
         return
     }
-    Column(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        list.forEach { t ->
-            key(t.id) {
-                Row(
-                    Modifier.fillMaxWidth().background(ShelfCard).clickable { onOpen(t) }.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AsyncImage(
-                        model = t.thumbnailURL, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(36.dp, 48.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.08f))
-                    )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(t.creatorName, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text(stitchedOn(t), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
-                }
-            }
-        }
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        list.forEach { r -> key(r.id) { ReviewRow(r, showTitle = true, onClick = { onOpen(r.video) }) } }
     }
 }
 

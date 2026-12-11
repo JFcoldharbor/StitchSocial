@@ -868,6 +868,8 @@ fun MainScreen() {
         isShowingInbox = false
         com.stitchsocial.club.landing.LandingPresenter.dismissAll()
         com.stitchsocial.club.landing.LandingPostRouter.cancel()
+        com.stitchsocial.club.landing.ReviewPostRouter.cancel()
+        com.stitchsocial.club.landing.ReviewsPresenter.close()
         BirthdayCenter.isPresenting = false
         interruptGeneration++
 
@@ -1653,6 +1655,30 @@ fun MainScreen() {
                     }
                 }
 
+                // A show or movie's Reviews page (landing/ShowReviews.kt): from the
+                // Picks page or a "Review of …" chip. Below the recorder and the
+                // review player, which open over it and hand back to it.
+                com.stitchsocial.club.landing.ReviewsPresenter.target.value?.let { target ->
+                    Box(modifier = Modifier.fillMaxSize().zIndex(55f)) {
+                        com.stitchsocial.club.landing.ShowReviewsScreen(
+                            target = target,
+                            covered = currentModal != ModalState.NONE || notificationVideo != null || isShowingThreadView,
+                            onRecord = {
+                                if (com.stitchsocial.club.services.AccountStanding.guardPosting()) {
+                                    com.stitchsocial.club.landing.ReviewPostRouter.arm(target)
+                                    com.stitchsocial.club.VideoManager.startRecording()
+                                    navigationCoordinator.showModal(
+                                        ModalState.RECORDING,
+                                        mapOf("context" to RecordingContext.NewThread)
+                                    )
+                                }
+                            },
+                            onOpenVideo = { video -> notificationVideo = video },
+                            onClose = { com.stitchsocial.club.landing.ReviewsPresenter.close() }
+                        )
+                    }
+                }
+
                 // Invite Welcome (INVITE_CONTRACT §2): once, after a signup
                 // whose referral landed. Below the recorder it can open.
                 currentUser?.id?.let { uid ->
@@ -1821,6 +1847,7 @@ private fun ModalOverlay(
                             if (BuildConfig.DEBUG) { println("❌ MAINACT: Camera CANCELLED - dismissing modal") }
                             com.stitchsocial.club.community.CommunityClipRouter.cancel()
                             com.stitchsocial.club.landing.LandingPostRouter.cancel()
+                            com.stitchsocial.club.landing.ReviewPostRouter.cancel()
                             navigationCoordinator.dismissModal()
                         },
                         onStopAllVideos = {},
@@ -1904,6 +1931,7 @@ private fun ModalOverlay(
                                 if (!AccountStanding.guardPosting()) {
                                     com.stitchsocial.club.community.CommunityClipRouter.cancel()
                                     com.stitchsocial.club.landing.LandingPostRouter.cancel()
+                                    com.stitchsocial.club.landing.ReviewPostRouter.cancel()
                                     navigationCoordinator.dismissModal()
                                     return@VideoReviewView
                                 }
@@ -2010,6 +2038,7 @@ private fun ModalOverlay(
                                 if (BuildConfig.DEBUG) { println("❌ MAINACT: Video editing CANCELLED") }
                                 com.stitchsocial.club.community.CommunityClipRouter.cancel()
                                 com.stitchsocial.club.landing.LandingPostRouter.cancel()
+                                com.stitchsocial.club.landing.ReviewPostRouter.cancel()
                                 navigationCoordinator.dismissModal()
                             },
                             // Back to the same camera — same context and parent,
@@ -2081,6 +2110,7 @@ private fun ModalOverlay(
                             },
                             onCancel = {
                                 com.stitchsocial.club.landing.LandingPostRouter.cancel()
+                                com.stitchsocial.club.landing.ReviewPostRouter.cancel()
                                 navigationCoordinator.dismissModal()
                             },
                             modifier = Modifier.fillMaxSize()

@@ -48,6 +48,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1131,7 +1132,7 @@ private fun LiveCoverPreview(streamID: String) {
     val context = LocalContext.current
     val agora = remember { com.stitchsocial.club.live.AgoraStreamService.getInstance() }
     val uid by agora.remoteUid.collectAsState()
-    val surface = remember { agora.createRendererView(context) }
+    val surface = remember { agora.createTextureRendererView(context) }
     LaunchedEffect(streamID) {
         if (!agora.isReady()) agora.initEngine(context)
         while (true) {
@@ -1141,7 +1142,7 @@ private fun LiveCoverPreview(streamID: String) {
     }
     LaunchedEffect(uid) { if (uid != 0) agora.setupRemoteVideo(surface, uid) }
     DisposableEffect(streamID) { onDispose { agora.leavePreview() } }
-    androidx.compose.ui.viewinterop.AndroidView(factory = { surface }, modifier = Modifier.fillMaxSize())
+    androidx.compose.ui.viewinterop.AndroidView(factory = { surface }, modifier = Modifier.fillMaxSize().clipToBounds())
 }
 
 @Composable
