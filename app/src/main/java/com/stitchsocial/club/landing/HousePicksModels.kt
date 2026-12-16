@@ -53,10 +53,13 @@ data class HousePick(
     val isWon: Boolean get() = status == "won"
     val isLost: Boolean get() = status == "lost"
 
-    /** Kalshi's series page: the ticker before the first "-", lowercased. Null without a ticker. */
-    val kalshiURL: String?
-        get() = ticker.substringBefore("-").trim().lowercase(Locale.US)
-            .takeIf { it.isNotBlank() }?.let { "https://kalshi.com/markets/$it" }
+    /** What "Grab it" copies: the pick, the game and our price, as plain text. No link. */
+    val grabText: String
+        get() = buildList {
+            add("House Pick: ${pick.ifBlank { "Pick" }}")
+            if (game.isNotBlank()) add(game)
+            if (price != null) add("we paid ${HouseFormat.cents(price)}")
+        }.joinToString(" · ")
 
     /** "7:30 PM" in the viewer's own time zone, or "" when the start is unknown. */
     val startLine: String

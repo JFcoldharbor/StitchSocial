@@ -1,8 +1,5 @@
 package com.stitchsocial.club.landing
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,9 +10,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -211,26 +214,28 @@ private fun TonightCard(p: HousePick) {
             if (p.game.isNotBlank()) Text(p.game, color = HouseColors.muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatBox("Kalshi", HouseFormat.cents(p.price), Color.White, Modifier.weight(1f))
+            StatBox("We paid", HouseFormat.cents(p.price), Color.White, Modifier.weight(1f))
             StatBox("Our price", HouseFormat.cents(p.fair), Color.White, Modifier.weight(1f))
             StatBox("Edge", HouseFormat.edge(p.edge), HouseColors.blue, Modifier.weight(1f))
         }
-        p.kalshiURL?.let { url ->
-            Button(
-                onClick = {
-                    try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (_: ActivityNotFoundException) { }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = HouseColors.magenta, contentColor = Color.White),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .semantics { contentDescription = "Bet on Kalshi: ${p.pick}. Opens Kalshi." },
-            ) {
-                Text("Bet on Kalshi", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-            }
+        // "Grab it" copies the pick as text. No link out: the user finds it in
+        // their own app (Play rules on apps that link to betting sites).
+        var grabbed by remember(p.id) { mutableStateOf(false) }
+        LaunchedEffect(grabbed) { if (grabbed) { kotlinx.coroutines.delay(2000); grabbed = false } }
+        Button(
+            onClick = {
+                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("House Pick", p.grabText))
+                grabbed = true
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = HouseColors.magenta, contentColor = Color.White),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics { contentDescription = if (grabbed) "Copied ${p.pick}" else "Grab it: copy ${p.pick} and our price" },
+        ) {
+            Icon(if (grabbed) Icons.Filled.Check else Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (grabbed) "Grabbed" else "Grab it", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
         }
     }
 }
