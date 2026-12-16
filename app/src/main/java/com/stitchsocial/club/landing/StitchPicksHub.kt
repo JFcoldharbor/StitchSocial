@@ -150,13 +150,7 @@ fun StitchPicksHubView(
     fun tileTitle(ep: VideoCollection) = ep.showId?.let { showTitles[it] } ?: ep.title.ifBlank { "Untitled" }
     BackHandler(onBack = onClose)
 
-    // House Picks opens over the hub; the hub keeps its scroll for when it closes.
-    var showHouse by remember { mutableStateOf(false) }
     val hubScroll = rememberScrollState()
-    if (showHouse) {
-        HousePicksScreen(onClose = { showHouse = false })
-        return
-    }
 
     // One tile per show (its newest episode), newest first.
     fun perShow(eps: List<VideoCollection>?) = eps.orEmpty().distinctBy { it.showId ?: it.id }.take(12)
@@ -202,8 +196,6 @@ fun StitchPicksHubView(
                     record = picksPage?.takeIf { it.recordTotal > 0 }?.let { "${it.recordRight} of ${it.recordTotal} right" },
                     onOpen = { onOpen(StitchPicksVertical.SPORTS) },
                 )
-                // Stitch's own bets on Kalshi, free public record. Adults only, like Sports.
-                HousePicksHubCard(onOpen = { showHouse = true }, modifier = Modifier.padding(horizontal = 16.dp))
             }
 
             // Games: lives first, then clips.

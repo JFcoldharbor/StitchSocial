@@ -130,7 +130,7 @@ private val picksOnAccent = Color(0xFF06202A)
 private val picksHeroFallback = Color(0xFF1E1E2B)
 
 private enum class PicksTab(val label: String) {
-    TONIGHT("Tonight"), STITCHES("Stitches"), RECORD("Record")
+    TONIGHT("Tonight"), HOUSE("House"), STITCHES("Stitches"), RECORD("Record")
 }
 
 @Stable
@@ -552,6 +552,7 @@ internal fun PicksLandingScreen(
                             followingShow = followingShow,
                             onToggleFollow = toggleFollow
                         )
+                        PicksTab.HOUSE -> HousePicksPanel()
                         PicksTab.STITCHES -> StitchesTab(night, onOpen = { openVideo(it.videoID) })
                         PicksTab.RECORD -> RecordTab(model.page) { past ->
                             model.openRecap(past.id)

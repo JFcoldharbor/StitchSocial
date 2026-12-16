@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.key
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.runtime.remember
@@ -58,89 +60,66 @@ private object HouseColors {
 
 private const val REFRESH_MS = 60_000L
 
+/**
+ * House Picks as the "House" tab of tonight's slate page (PicksLandingScreen).
+ * The slate page already scrolls and keeps teens out, so this is a plain column.
+ */
 @Composable
-fun HousePicksScreen(onClose: () -> Unit, vm: HousePicksViewModel = viewModel()) {
+fun HousePicksPanel(vm: HousePicksViewModel = viewModel()) {
     val state by vm.state.collectAsState()
-    BackHandler(onBack = onClose)
-    // Refresh now and every minute, only while the screen is showing.
+    // Refresh now and every minute, only while the tab is showing.
     LaunchedEffect(Unit) {
         while (true) {
             vm.refresh()
             delay(REFRESH_MS)
         }
     }
-
-    Column(Modifier.fillMaxSize().background(HouseColors.bg).displayCutoutPadding().padding(top = 8.dp)) {
-        IconButton(onClick = onClose) {
-            Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+    Column(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("House Picks", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color.White,
+                modifier = Modifier.semantics { heading() })
+            Text("We bet every pick. You see every result.", fontSize = 14.sp, color = HouseColors.muted)
         }
-        PullToRefreshBox(
-            isRefreshing = state.isRefreshing,
-            onRefresh = { vm.refresh(userPulled = true) },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                item("header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("House Picks", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color.White,
-                            modifier = Modifier.semantics { heading() })
-                        Text("We bet every pick. You see every result.", fontSize = 14.sp, color = HouseColors.muted)
-                    }
+        if (state.notForTeens) {
+            Notice("House Picks is for adults 18 and over.")
+            return@Column
+        }
+        val board = state.board
+        if (board == null) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                if (state.isLoading) CircularProgressIndicator(color = HouseColors.magenta, modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+                else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Notice(state.error ?: "Couldn't load House Picks.")
+                    TextButton(onClick = { vm.refresh(userPulled = true) }) { Text("Try again", color = HouseColors.blue) }
                 }
-
-                if (state.notForTeens) {
-                    item("teens") { Notice("House Picks is for adults 18 and over.") }
-                    return@LazyColumn
-                }
-
-                val board = state.board
-                if (board == null) {
-                    item("loading") {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
-                            if (state.isLoading) CircularProgressIndicator(color = HouseColors.magenta, modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                            else Notice(state.error ?: "Couldn't load House Picks. Pull to try again.")
-                        }
+            }
+        } else {
+            state.error?.let { err -> Text(err, color = HouseColors.orange, fontSize = 12.sp) }
+            RecordStrip(board.record)
+            SectionTitle("Tonight")
+            if (board.tonight.isEmpty()) {
+                Notice("No picks right now. Nothing cleared our edge — sitting out is part of the plan.")
+            } else {
+                board.tonight.forEach { key("t_" + it.id) { TonightCard(it) } }
+            }
+            if (board.recent.isNotEmpty()) {
+                SectionTitle("Recent results")
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HouseColors.card)) {
+                    board.recent.forEachIndexed { i, p ->
+                        if (i > 0) HorizontalDivider(color = HouseColors.line, thickness = 1.dp)
+                        ResultRow(p)
                     }
-                } else {
-                    state.error?.let { err -> item("error") { Text(err, color = HouseColors.orange, fontSize = 12.sp) } }
-
-                    item("record") { RecordStrip(board.record) }
-
-                    item("tonightHead") { SectionTitle("Tonight") }
-                    if (board.tonight.isEmpty()) {
-                        item("tonightEmpty") { Notice("No picks right now. Nothing cleared our edge — sitting out is part of the plan.") }
-                    } else {
-                        items(board.tonight, key = { "t_" + it.id }) { TonightCard(it) }
-                    }
-
-                    if (board.recent.isNotEmpty()) {
-                        item("recentHead") { SectionTitle("Recent results") }
-                        item("recent") {
-                            Column(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HouseColors.card)
-                            ) {
-                                board.recent.forEachIndexed { i, p ->
-                                    if (i > 0) HorizontalDivider(color = HouseColors.line, thickness = 1.dp)
-                                    ResultRow(p)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item("footer") {
-                    Text(
-                        "18+ · Picks are information, not financial advice · You bet in your own Kalshi account · Problem gambling help: 1-800-GAMBLER",
-                        color = HouseColors.muted, fontSize = 11.sp, lineHeight = 15.sp,
-                        modifier = Modifier.padding(top = 10.dp),
-                    )
                 }
             }
         }
+        Text(
+            "18+ · Picks are information, not financial advice · You bet in your own Kalshi account · Problem gambling help: 1-800-GAMBLER",
+            color = HouseColors.muted, fontSize = 11.sp, lineHeight = 15.sp,
+            modifier = Modifier.padding(top = 10.dp),
+        )
     }
 }
 
@@ -278,42 +257,5 @@ private fun ResultRow(p: HousePick) {
         ret?.let {
             Text(it, color = if ((p.returnAt5 ?: 0.0) < 0) HouseColors.orange else HouseColors.blue, fontSize = 15.sp, fontWeight = FontWeight.Black)
         }
-    }
-}
-
-/**
- * The hub's House Picks row: "We bet every pick", then the record once it has
- * loaded. Hidden for teens (client flag, or the server's not_for_teens).
- */
-@Composable
-fun HousePicksHubCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    var record by remember { mutableStateOf(HousePicksService.last?.record) }
-    var hidden by remember { mutableStateOf(HousePicksService.notForTeens) }
-    LaunchedEffect(Unit) {
-        when (val r = HousePicksService.load()) {
-            is HousePicksResult.Loaded -> record = r.board.record
-            HousePicksResult.NotForTeens -> hidden = true
-            is HousePicksResult.Failed -> Unit
-        }
-    }
-    if (hidden) return
-    val line = record?.hubLine
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(HouseColors.card)
-            .border(1.dp, HouseColors.blue.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
-            .clickable(onClickLabel = "Open House Picks", onClick = onOpen)
-            .padding(16.dp)
-            .semantics(mergeDescendants = true) { },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("HOUSE PICKS", color = HouseColors.blue, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
-            Text("We bet every pick", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
-            line?.let { Text(it, color = HouseColors.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-        }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = HouseColors.muted)
     }
 }
