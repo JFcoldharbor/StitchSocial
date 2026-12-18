@@ -467,8 +467,16 @@ fun MainScreen() {
 
     // Community overlay state
     var isShowingCommunity by remember { mutableStateOf(false) }
+    // A tapped link or notification for a video: true from the tap until the
+    // video is up (or turns out to be gone). The interrupt remounts the tab
+    // right away, and the remounted Home feed restores from cache and starts
+    // its current video while the linked one is still loading — heard behind
+    // the link as it opened. Held paused through that window.
+    var loadingRoutedVideo by remember { mutableStateOf(false) }
     // The feeds under a community stay paused (their page is still "current").
-    LaunchedEffect(isShowingCommunity) { com.stitchsocial.club.foundation.FeedCover.covered.value = isShowingCommunity }
+    LaunchedEffect(isShowingCommunity, loadingRoutedVideo) {
+        com.stitchsocial.club.foundation.FeedCover.covered.value = isShowingCommunity || loadingRoutedVideo
+    }
     var selectedCommunityItem by remember { mutableStateOf<CommunityListItem?>(null) }
     /// Stream to open immediately once the community screen mounts (go-live tap).
     var autoOpenStreamID by remember { mutableStateOf<String?>(null) }
@@ -863,6 +871,7 @@ fun MainScreen() {
         selectedCommunityItem = null
         autoOpenStreamID = null
         notificationVideo = null
+        loadingRoutedVideo = false  // a Video destination below sets it again
         notificationScreen = null
         notificationCampaign = null
         isShowingInbox = false
@@ -881,7 +890,13 @@ fun MainScreen() {
             is NotificationDestination.Live ->
                 com.stitchsocial.club.live.LiveDeepLink.request(destination.communityID, destination.streamID)
             is NotificationDestination.Video -> scope.launch {
-                val video = videoService.getVideoById(destination.videoID)
+                loadingRoutedVideo = true
+                val video = try {
+                    videoService.getVideoById(destination.videoID)
+                } finally {
+                    // Only this tap's own load clears it; a newer tap set it again.
+                    if (token == routeToken) loadingRoutedVideo = false
+                }
                 if (token != routeToken) return@launch  // a newer tap took over
                 if (video == null || video.isDeleted) {
                     // A dead shared link has no inbox row to land on; stay put.
